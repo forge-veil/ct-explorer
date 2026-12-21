@@ -1,0 +1,15 @@
+# Only send inputs used by the image build.
+**
+!go.mod
+!go.sum
+!*.go
+*_test.go
+!web/
+web/*
+!web/*.html
+!web/ct*.js
+!web/ct.css
+!web/ct-mark.svg
+!licenses/
+licenses/*
+!licenses/*.txt

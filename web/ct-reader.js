@@ -35,7 +35,7 @@ async function requestEntries(l, n, count, file, report = () => {}, signal) {
       "?index=" +
       n +
       (count > 1 ? "&count=" + count : "");
-  const via = file ? "Local import" : "Local API";
+  const via = file ? "File import" : "CT API";
   report(via + " · Requesting\n" + url);
   let res;
   try {
@@ -43,7 +43,8 @@ async function requestEntries(l, n, count, file, report = () => {}, signal) {
       cache: "no-store",
       credentials: "omit",
       redirect: "error",
-      referrerPolicy: "no-referrer",
+      mode: "same-origin",
+      referrerPolicy: "same-origin",
       signal:
         signal && AbortSignal.any
           ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
@@ -86,6 +87,6 @@ async function requestEntries(l, n, count, file, report = () => {}, signal) {
     const result = await res.json();
     return Array.isArray(result) ? result : [result];
   } catch {
-    throw Error("Local API returned unreadable JSON.");
+    throw Error("CT API returned unreadable JSON.");
   }
 }

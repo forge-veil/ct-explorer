@@ -64,7 +64,7 @@ async function verify() {
   await assert.rejects(request(), (err) => err.retrySingle === true);
   globalThis.fetch = async () => ({ ok: false, status: 404 });
   await assert.rejects(request(), /No bundled endpoint/);
-  assert.match(trace, /Local API · HTTP 404/);
+  assert.match(trace, /CT API · HTTP 404/);
   globalThis.fetch = async () => ({
     ok: true,
     status: 200,

@@ -8,31 +8,69 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"strings"
+	"time"
 )
 
 //go:embed web/*.html web/ct*.js web/ct.css web/ct-mark.svg
 var assets embed.FS
 
 func main() {
+	listen := flag.String("listen", "127.0.0.1:8080", "HTTP listen address (host:port)")
 	depth := flag.Int("ct-depth", 256, "recent entries per usable CT log at startup (0 disables, maximum 4096)")
 	flag.Parse()
 	if *depth < 0 || *depth > 4096 {
 		log.Fatal("ct-depth must be 0–4096")
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:8080")
+	listener, err := net.Listen("tcp", *listen)
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Println("CT Explorer at http://127.0.0.1:8080")
+	log.Printf("CT Explorer at http://%s", listener.Addr())
 	if *depth > 0 {
 		startupIndex.running = true
 		go startupIndex.run(context.Background(), *depth)
 	}
-	log.Fatal(http.Serve(listener, ctExplorerHandler()))
+	server := &http.Server{
+		Handler: ctExplorerHandler(), ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout: 30 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 60 * time.Second,
+	}
+	log.Fatal(server.Serve(listener))
+}
+
+// The Worker validates the public URL and connects to the internal container
+// hostname. Never infer hosted mode from a browser-supplied forwarding header.
+func allowedBrowserRequest(r *http.Request, hosted bool) bool {
+	expected := "http://" + r.Host
+	if hosted {
+		if r.Host != "container" && r.Host != "container:8080" {
+			return false
+		}
+		expected = "https://ct-explorer.app"
+	} else {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		if host != "localhost" && host != "127.0.0.1" {
+			return false
+		}
+	}
+	origin, site := r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site")
+	if origin != "" && origin != expected {
+		return false
+	}
+	if (r.URL.Path == "/ct-api/locate" || hosted && r.Method == http.MethodPost) && origin != expected {
+		return false
+	}
+	return site == "" || site == "same-origin" || site == "none"
 }
 
 func ctExplorerHandler() http.Handler {
+	hosted := os.Getenv("CT_HOSTED") == "true"
+	slots := make(chan struct{}, 12)
+	imports := make(chan struct{}, 2)
 	ui, err := fs.Sub(assets, "web")
 	if err != nil {
 		panic(err)
@@ -44,15 +82,23 @@ func ctExplorerHandler() http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if strings.HasPrefix(r.URL.Path, "/ct-api/") {
-			// Restrict browser access to the loopback UI, including read-only log requests.
-			host, _, err := net.SplitHostPort(r.Host)
-			if err != nil {
-				host = r.Host
-			}
-			origin, site := r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site")
-			if (host != "localhost" && host != "127.0.0.1") || (origin != "" && origin != "http://"+r.Host) || (site != "" && site != "same-origin" && site != "none") {
-				http.Error(w, "Local requests only.", http.StatusForbidden)
+			if !allowedBrowserRequest(r, hosted) {
+				http.Error(w, "Use the same CT Explorer origin.", http.StatusForbidden)
 				return
+			}
+			if hosted {
+				pool := slots
+				if r.URL.Path == "/ct-api/decode" {
+					pool = imports
+				}
+				select {
+				case pool <- struct{}{}:
+					defer func() { <-pool }()
+				default:
+					w.Header().Set("Retry-After", "2")
+					http.Error(w, "CT Explorer is busy. Try again shortly.", http.StatusTooManyRequests)
+					return
+				}
 			}
 			if r.URL.Path == "/ct-api/decode" {
 				serveDecode(w, r)

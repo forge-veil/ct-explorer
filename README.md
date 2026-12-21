@@ -15,11 +15,24 @@ Open [CT Explorer](http://127.0.0.1:8080/) and choose **Tour** beside the title.
 
 On startup, CT Explorer contacts Chrome’s directory and requests up to 256 recent entries per usable log. Append `-ct-depth 0` to disable startup indexing. Opening a log can still trigger requests.
 
+## Run with Docker
+
+From the repository root, build the image and publish its port on loopback.
+
+```sh
+docker build -t ct-explorer .
+docker run --rm --read-only --cap-drop=ALL -p 127.0.0.1:8080:8080 ct-explorer
+```
+
+Open [CT Explorer](http://127.0.0.1:8080/). The container listens on all interfaces inside its network namespace so Docker can forward traffic. Keep the host binding on loopback and use a trusted Docker network. The image runs as a non-root user and includes CA certificates for outbound HTTPS.
+
+The image disables startup indexing by default to avoid repeated log requests on restarts. Append `-ct-depth=256` after the image name to enable it. Browsing and on-demand lookups still work with indexing disabled.
+
 ## Where it runs
 
-CT Explorer listens only on `127.0.0.1:8080`. It is a single-user local app. The Go process serves the interface, decodes saved responses, fetches CT records and verifies proofs. Preferences and the search index stay in your browser.
+The native executable defaults to `127.0.0.1:8080`. The default mode is for one local user. The Go process serves the interface, decodes saved responses, fetches CT records and verifies proofs. Preferences and the search index stay in your browser.
 
-A static site can host downloads and documentation. Running the app requires the Go process. The local API checks the host and browser origin. Do not expose it through a public proxy or tunnel as-is.
+A static site can host downloads and documentation. Running the app requires the Go process. The local API checks the host and browser origin. Keep the default mode private. The public Worker uses a separate hosted configuration.
 
 ## Explore
 
@@ -47,3 +60,21 @@ From the repository root with Go 1.27.5 or later, run `go run .`. Changes to fil
 Release packaging uses Make, a POSIX shell, zip, unzip and shasum. Run `shasum -a 256 -c SHA256SUMS` in the release directory to check a complete set. The build does not publish, sign or notarize packages.
 
 The bundled [Chrome log directory](https://www.gstatic.com/ct/log_list/v3/all_logs_list.json) in `web/ct-data.js` defines allowed CT destinations. Review destination changes before updating it. Third-party license notices are in `licenses/`.
+
+## GitHub Actions
+
+- **CI** runs on pull requests, pushes to `main` and manual runs. It checks the code, builds the Linux executable and smoke-tests both the executable and Docker image with startup indexing disabled.
+- **Release** runs when a tag matching `v*` is pushed. It builds the six native packages and source ZIP, verifies the checksums and publishes the files with release notes on GitHub. Only the publishing job has repository write access.
+- **Deploy to Cloudflare** is disabled by default. Once enabled, successful pushes to `main` and manual **CI** runs on `main` invoke it. Pull requests never deploy.
+
+## Public deployment
+
+The root `wrangler.jsonc` maps the Worker to `https://ct-explorer.app` as a Cloudflare Custom Domain. The Worker forwards to one named Container using the Durable Object Container API. The container starts with `CT_HOSTED=true`, outbound HTTPS for the approved CT destinations, no startup indexing and a five-minute idle timeout. The public service processes uploaded certificates and saved CT responses remotely. Never submit secrets.
+
+The Worker limits each client IP to 240 reads (including UI assets) and 12 combined Locate and file import requests per minute. Limits are approximate per Cloudflare location. Shared IPs share a quota. The server also bounds concurrent API calls and imports. The rate limits are not a spending cap.
+
+1. Confirm the target account has Workers Paid and the active `ct-explorer.app` zone. Check that the apex hostname is available for a Custom Domain. Do not remove existing DNS records without checking their use. Wrangler provisions the domain and certificate during deployment.
+2. In GitHub, restrict the `production` environment to `main`. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The token needs Worker, Container and custom domain deployment permissions for this account and zone.
+3. Keep the repository variable `CLOUDFLARE_DEPLOY_ENABLED` unset for the first push. CI checks the local and hosted Docker modes and runs `wrangler deploy --dry-run` without production credentials.
+4. After CI passes, set `CLOUDFLARE_DEPLOY_ENABLED` to `true` and choose **Actions → CI → Run workflow** on `main`. Subsequent pushes to `main` will deploy after checks pass. Unsetting the variable stops future deployments but leaves the running service in place.
+5. Verify the homepage, `/ct-api/index`, live entry browsing and Locate using a public certificate. If a deployment fails, inspect the Actions logs before retrying.

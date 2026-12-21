@@ -3,6 +3,7 @@ function ctGlyph(name, size = 18, extra = "") {
   return `<svg aria-hidden="true" class="glyph ${extra}" width="${size}" height="${size}" viewBox="0 0 24 24"><use href="#glyph-${name}"/></svg>`;
 }
 const $ = (id) => document.getElementById(id);
+const hosted = location.hostname === "ct-explorer.app";
 const source = "https://www.gstatic.com/ct/log_list/v3/all_logs_list.json";
 const labels = {
   usable: "Usable",
@@ -288,7 +289,7 @@ function setupEntries(l, tree, field) {
     const start = !file && !cached ? $("numbers").pageStart : n;
     const count = Math.min(32, limit - start);
     rawURL(start, count);
-    trace.textContent = file ? "Local file" : cached ? "In memory" : "";
+    trace.textContent = file ? "Imported file" : cached ? "In memory" : "";
     pathFor(l);
     entry.scrollTop = 0;
     entry.textContent = "Reading entry " + n + "…";
@@ -509,7 +510,7 @@ function select(l) {
  <details id="entryTools"><summary>Import and request details</summary>
  <p id="help"></p>
  <div class="entryActions"><a id="rawEntry" target="_blank" rel="noreferrer">Raw response ↗</a><button id="importEntry">Open file…</button><input type="file" id="entryFile" hidden></div>
- <p class="entryHint">Open a saved ${l.kind === "Static CT" ? "data tile containing this index" : "get-entries JSON response starting at this index"}. CT Explorer decodes it locally.</p>
+ <p class="entryHint">Open a saved ${l.kind === "Static CT" ? "data tile containing this index" : "get-entries JSON response starting at this index"}. ${hosted ? "Opening a file uploads it to ct-explorer.app for decoding. Only upload public CT data." : "CT Explorer decodes it locally."}</p>
  <p id="requestTrace" dir="ltr"></p></details></section>
  <details class="policy"><summary>Policy and timing</summary>
  <p>${notes[l.state]} ${change}</p>

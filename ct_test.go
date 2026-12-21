@@ -134,3 +134,30 @@ func TestEmbeddedUI(t *testing.T) {
 		}
 	}
 }
+
+func TestHostedAPI(t *testing.T) {
+	t.Setenv("CT_HOSTED", "true")
+	handler := ctExplorerHandler()
+	for _, tc := range []struct {
+		host, origin, method, path string
+		want                       int
+	}{
+		{"container", "", "GET", "index", 200},
+		{"container:8080", "https://ct-explorer.app", "GET", "index", 200},
+		{"localhost", "https://ct-explorer.app", "GET", "index", 403},
+		{"container", "https://other.test", "GET", "index", 403},
+		{"container", "", "POST", "locate", 403},
+		{"container", "", "POST", "decode", 403},
+		{"container", "https://ct-explorer.app", "POST", "locate", 400},
+		{"container", "https://ct-explorer.app", "POST", "decode", 415},
+	} {
+		r := httptest.NewRequest(tc.method, "http://"+tc.host+"/ct-api/"+tc.path, strings.NewReader("{}"))
+		r.Header.Set("Origin", tc.origin)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("%+v: got %d", tc, w.Code)
+		}
+	}
+}

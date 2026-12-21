@@ -352,8 +352,8 @@ func locateReceipts(ctx context.Context, list []receipt, logs map[string]ctLog, 
 var locating = make(chan struct{}, 2)
 
 func serveLocate(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Origin") != "http://"+r.Host {
-		http.Error(w, "Use Locate from the local explorer.", http.StatusForbidden)
+	if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" {
+		http.Error(w, "Use Locate from CT Explorer.", http.StatusForbidden)
 		return
 	}
 	select {

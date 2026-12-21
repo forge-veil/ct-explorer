@@ -1,5 +1,8 @@
 "use strict";
 (() => {
+  if (hosted)
+    $("locatePrivacy").textContent =
+      "Locate sends your input to ct-explorer.app for verification. Use public certificates only.";
   const dialog = $("locate"),
     run = $("runLocate"),
     status = $("locateStatus"),
