@@ -114,8 +114,21 @@ async function verify() {
   elements.verifyLater.onclick();
   await assert.rejects(request(), VerificationRequired);
   assert.equal(prompts, 2);
+  assert.match(elements.verifyReload.href, /^\/ct-api\/entry\//);
   elements.verifyReload.onclick();
-  assert.equal(reloads, 1);
+  globalThis.fetch = async () => ({
+    status: 403,
+    clone: () => ({
+      text: async () =>
+        "<!DOCTYPE html><html><head><title>Just a moment...</title>",
+    }),
+  });
+  await assert.rejects(
+    requestEntries(modern, 257, 1, { size: 12 }),
+    VerificationRequired,
+  );
+  assert.equal(elements.verifyReload.href, "/ct-api/index");
+  assert.equal(reloads, 0);
   assert.equal(uploads, 1);
 }
 vm.runInContext("(" + verify.toString() + ")()", ctx).then(() =>

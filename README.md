@@ -93,7 +93,7 @@ After deployment, check `https://ct-explorer.app/ct-api/index`. The `snapshots` 
 
 Deploy the updated browser assets first. In the **ct-explorer.app** zone, open **Security rules → Create rule → Custom rules**. Name the rule **CT Explorer browser check**, choose **Edit expression**, enter `(http.host eq "ct-explorer.app")`, and select **Managed Challenge**. Review any existing Skip rules and deploy the rule. Keep the default Challenge Passage duration. The zone rule is managed separately from Wrangler.
 
-The rule covers the homepage and direct API requests. Browsers send Cloudflare’s clearance cookie on same-origin requests. The Worker strips cookies before forwarding requests to Go. If a challenge interrupts a request, the browser offers a reload and does not automatically resend files. Direct command-line API clients may receive a challenge page. Scheduled collection uses an internal RPC and does not visit the public hostname.
+The rule covers the homepage and direct API requests. Browsers send Cloudflare’s clearance cookie on same-origin requests. The Worker strips cookies before forwarding requests to Go. If a challenge interrupts a request, the app opens verification in a new tab on user request. After verification, return to the original tab and retry. Direct command-line API clients may receive a challenge page. Scheduled collection uses an internal RPC and does not visit the public hostname.
 
 Verify in a new private window by loading the homepage and browsing a log. Check **Security Events** for the matching rule. To roll back, disable that specific rule. Keep the existing application rate limits enabled.
 

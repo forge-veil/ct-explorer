@@ -3,9 +3,11 @@
 // discards cookies. Never replay a request or an upload on a challenge.
 class VerificationRequired extends Error {
   constructor() {
-    super("Reload CT Explorer to verify your browser, then try again.");
+    super("Complete the browser check in the new tab, then return and retry.");
   }
 }
+
+class GatewayDenied extends Error {}
 
 async function ctFetch(url, options) {
   const response = await fetch(url, {
@@ -14,10 +16,27 @@ async function ctFetch(url, options) {
     credentials: "same-origin",
     redirect: "error",
   });
-  if (response.headers?.get("cf-mitigated") !== "challenge") return response;
+  let challenged = response.headers?.get("cf-mitigated") === "challenge";
+  if (!challenged && (response.status === 403 || response.status === 503)) {
+    const preview = (await response.clone?.()?.text())?.trimStart() || "";
+    if (/^(?:<!doctype html|<html)\b/i.test(preview)) {
+      challenged =
+        /<title>\s*Just a moment|\/cdn-cgi\/challenge-platform\//i.test(
+          preview,
+        );
+      if (!challenged)
+        throw new GatewayDenied(
+          "The gateway denied this request (HTTP " + response.status + ").",
+        );
+    }
+  }
+  if (!challenged) return response;
   const dialog = document.getElementById("verifyBrowser");
   if (!dialog.open) {
-    document.getElementById("verifyReload").onclick = () => location.reload();
+    const verify = document.getElementById("verifyReload");
+    verify.href =
+      !options?.method || options.method === "GET" ? url : "/ct-api/index";
+    verify.onclick = () => dialog.close();
     document.getElementById("verifyLater").onclick = () => dialog.close();
     dialog.showModal();
   }
@@ -82,6 +101,7 @@ async function requestEntries(l, n, count, file, report = () => {}, signal) {
       report(error.message);
       throw error;
     }
+    if (error instanceof GatewayDenied) throw error;
     const reason =
       error.name === "TimeoutError"
         ? "Timed out after 15 seconds"

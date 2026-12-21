@@ -4128,6 +4128,8 @@ html:has(#ctTour[open]) {
   min-width: 76px;
 }
 #verifyReload {
+  padding: 6px 10px;
+  border-radius: 7px;
   color: white;
   background: var(--pick);
 }
