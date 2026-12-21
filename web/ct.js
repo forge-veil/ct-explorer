@@ -544,7 +544,7 @@ function select(l) {
     head.disabled = true;
     out.textContent = "Contacting the selected log…";
     try {
-      const res = await fetch(
+      const res = await ctFetch(
         "/ct-api/head/" + encodeURIComponent(l.raw.name),
         { cache: "no-store" },
       );
@@ -580,9 +580,11 @@ function select(l) {
         "Signature unchecked.</p><details><summary>Raw response</summary><pre>" +
         esc(raw) +
         "</pre></details>";
-    } catch {
+    } catch (error) {
       out.textContent =
-        "Could not retrieve a tree head. Check connectivity or try another log.";
+        error instanceof VerificationRequired
+          ? error.message
+          : "Could not retrieve a tree head. Check connectivity or try another log.";
     } finally {
       head.disabled = false;
     }
@@ -639,9 +641,8 @@ $("refresh").onclick = async () => {
   $("refresh").disabled = true;
   $("notice").textContent = "Checking Chrome’s published directory…";
   try {
-    const res = await fetch("/ct-api/list", {
+    const res = await ctFetch("/ct-api/list", {
       cache: "no-store",
-      credentials: "omit",
       signal: AbortSignal.timeout(13000),
     });
     if (!res.ok) throw Error();
@@ -668,9 +669,11 @@ $("refresh").onclick = async () => {
       ". Directory published " +
       data.log_list_timestamp +
       ".";
-  } catch {
+  } catch (error) {
     $("notice").textContent =
-      "Refresh failed or source was older. Keeping the displayed directory.";
+      error instanceof VerificationRequired
+        ? error.message
+        : "Refresh failed or source was older. Keeping the displayed directory.";
   } finally {
     $("refresh").disabled = false;
   }

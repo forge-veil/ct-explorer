@@ -110,6 +110,8 @@ async function test() {
   const source = fs
     .readFileSync("web/ct-search.js", "utf8")
     .split("globalThis.ctIndex =")[0];
+  browser.ctSnapshot = { operators: [] };
+  vm.runInContext(fs.readFileSync("web/ct-reader.js", "utf8"), browser);
   vm.runInContext(source, browser);
   const index = browser.certificateIndex();
   const sync = (history) =>

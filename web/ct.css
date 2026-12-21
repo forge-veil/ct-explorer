@@ -2939,6 +2939,7 @@ header h1 {
     gap: 0;
   }
 }
+#verifyBrowser,
 #locate {
   width: min(510px, 94vw);
   max-height: 86dvh;
@@ -2950,10 +2951,12 @@ header h1 {
   border-radius: 16px;
   box-shadow: 0 16px 60px #0004;
 }
+#verifyBrowser::backdrop,
 #locate::backdrop {
   background: #10162344;
   backdrop-filter: blur(4px);
 }
+#verifyBrowser h2,
 #locate h2 {
   font-size: 17px;
 }
@@ -4104,4 +4107,27 @@ html:has(#ctTour[open]) {
   #ctTour .tourActions {
     position: static;
   }
+}
+
+#verifyBrowser {
+  width: min(360px, 94vw);
+}
+#verifyBrowser h2 {
+  margin: 0;
+}
+#verifyBrowser p {
+  color: var(--sub);
+  margin: 8px 0 18px;
+}
+#verifyBrowser div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+#verifyBrowser button {
+  min-width: 76px;
+}
+#verifyReload {
+  color: white;
+  background: var(--pick);
 }

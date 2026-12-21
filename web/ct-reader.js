@@ -1,4 +1,29 @@
 "use strict";
+// Cloudflare checks the clearance cookie at the edge. The container bridge
+// discards cookies. Never replay a request or an upload on a challenge.
+class VerificationRequired extends Error {
+  constructor() {
+    super("Reload CT Explorer to verify your browser, then try again.");
+  }
+}
+
+async function ctFetch(url, options) {
+  const response = await fetch(url, {
+    ...options,
+    mode: "same-origin",
+    credentials: "same-origin",
+    redirect: "error",
+  });
+  if (response.headers?.get("cf-mitigated") !== "challenge") return response;
+  const dialog = document.getElementById("verifyBrowser");
+  if (!dialog.open) {
+    document.getElementById("verifyReload").onclick = () => location.reload();
+    document.getElementById("verifyLater").onclick = () => dialog.close();
+    dialog.showModal();
+  }
+  throw new VerificationRequired();
+}
+
 const readEndpoints = new Map(
   ctSnapshot.operators.flatMap((op) =>
     [...(op.logs || []), ...(op.tiled_logs || [])].map((l) => [
@@ -39,11 +64,8 @@ async function requestEntries(l, n, count, file, report = () => {}, signal) {
   report(via + " · Requesting\n" + url);
   let res;
   try {
-    res = await fetch(url, {
+    res = await ctFetch(url, {
       cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
-      mode: "same-origin",
       referrerPolicy: "same-origin",
       signal:
         signal && AbortSignal.any
@@ -56,6 +78,10 @@ async function requestEntries(l, n, count, file, report = () => {}, signal) {
       }),
     });
   } catch (error) {
+    if (error instanceof VerificationRequired) {
+      report(error.message);
+      throw error;
+    }
     const reason =
       error.name === "TimeoutError"
         ? "Timed out after 15 seconds"

@@ -15,7 +15,8 @@ async function verify() {
   globalThis.fetch = async (url, options) => {
     calls.push(url);
     assert.equal(options.redirect, "error");
-    assert.equal(options.credentials, "omit");
+    assert.equal(options.credentials, "same-origin");
+    assert.equal(options.mode, "same-origin");
     return {
       ok: true,
       status: 200,
@@ -71,6 +72,51 @@ async function verify() {
     json: async () => ({ Index: 0 }),
   });
   assert.equal((await request())[0].Index, 0);
+
+  let prompts = 0,
+    uploads = 0,
+    reloads = 0;
+  const elements = {
+    verifyBrowser: {
+      showModal() {
+        this.open = true;
+        prompts++;
+      },
+      close() {
+        this.open = false;
+      },
+    },
+    verifyReload: {},
+    verifyLater: {},
+  };
+  globalThis.document = { getElementById: (id) => elements[id] };
+  globalThis.location = {
+    reload() {
+      reloads++;
+    },
+  };
+  globalThis.fetch = async (url, options) => {
+    if (options.method === "POST") uploads++;
+    return {
+      status: 403,
+      headers: { get: (key) => (key === "cf-mitigated" ? "challenge" : null) },
+    };
+  };
+  await Promise.all([
+    assert.rejects(
+      requestEntries(modern, 257, 1, { size: 12 }),
+      VerificationRequired,
+    ),
+    assert.rejects(request(), VerificationRequired),
+  ]);
+  assert.equal(prompts, 1);
+  assert.equal(reloads, 0);
+  elements.verifyLater.onclick();
+  await assert.rejects(request(), VerificationRequired);
+  assert.equal(prompts, 2);
+  elements.verifyReload.onclick();
+  assert.equal(reloads, 1);
+  assert.equal(uploads, 1);
 }
 vm.runInContext("(" + verify.toString() + ")()", ctx).then(() =>
   console.log("CT entry and import requests passed"),

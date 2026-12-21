@@ -1003,7 +1003,9 @@
             /></label>
           </div>
           <div class="findLine locateFooter">
-            <p id="locatePrivacy">Only listed CT logs receive proof and entry requests.</p>
+            <p id="locatePrivacy">
+              Only listed CT logs receive proof and entry requests.
+            </p>
             <button id="runLocate">Locate</button>
           </div>
           <p role="status" id="locateStatus"></p>
@@ -1095,6 +1097,21 @@
             <button id="tourNext" autofocus>Next</button>
           </div>
         </div>
+      </div>
+    </dialog>
+    <dialog
+      id="verifyBrowser"
+      aria-labelledby="verifyTitle"
+      aria-describedby="verifyDescription"
+    >
+      <h2 id="verifyTitle">Verify your browser</h2>
+      <p id="verifyDescription">
+        Cloudflare needs a new check to continue. Reloading clears unsaved
+        input. Choose any files again after the check.
+      </p>
+      <div>
+        <button id="verifyLater">Later</button>
+        <button id="verifyReload">Reload</button>
       </div>
     </dialog>
   </body>

@@ -515,11 +515,9 @@
     status.textContent = "Checking signed tree heads and inclusion proofs…";
     try {
       const body = await payload();
-      const response = await fetch("/ct-api/locate", {
+      const response = await ctFetch("/ct-api/locate", {
         method: "POST",
-        mode: "same-origin",
         referrerPolicy: "same-origin",
-        redirect: "error",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
         signal: controller.signal,

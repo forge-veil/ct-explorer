@@ -88,3 +88,17 @@ The `CT_INDEX` binding uses [Wrangler automatic provisioning](https://developers
 The collector stores metadata from public CT reads only. It publishes the catalog after the data write and retains 28 successful batches. A failed or empty run leaves the previous catalog available. Logs that fail individually are counted in `failed`. The bucket is independent of the container lifetime. User searches, uploaded files, raw certificate bytes and Locate inputs do not enter the snapshots.
 
 After deployment, check `https://ct-explorer.app/ct-api/index`. The `snapshots` array is empty until the first scheduled run completes. Its identifiers are UTC Unix timestamps in milliseconds, newest first. Check the Worker’s scheduled events for failures. Remove the cron schedule and redeploy to stop future collection. Disabling the GitHub deployment job alone does not stop a deployed schedule.
+
+## Cloudflare bot check
+
+Deploy the updated browser assets first. In the **ct-explorer.app** zone, open **Security rules → Create rule → Custom rules**. Name the rule **CT Explorer browser check**, choose **Edit expression**, enter `(http.host eq "ct-explorer.app")`, and select **Managed Challenge**. Review any existing Skip rules and deploy the rule. Keep the default Challenge Passage duration. The zone rule is managed separately from Wrangler.
+
+The rule covers the homepage and direct API requests. Browsers send Cloudflare’s clearance cookie on same-origin requests. The Worker strips cookies before forwarding requests to Go. If a challenge interrupts a request, the browser offers a reload and does not automatically resend files. Direct command-line API clients may receive a challenge page. Scheduled collection uses an internal RPC and does not visit the public hostname.
+
+Verify in a new private window by loading the homepage and browsing a log. Check **Security Events** for the matching rule. To roll back, disable that specific rule. Keep the existing application rate limits enabled.
+
+## Worker observability
+
+After deployment, open **Workers & Pages → ct-explorer → Observability**. Invocation logs are sampled at 10% and traces at 1%. Filter by HTTP status to investigate errors or rate limits. Search logs for `CT snapshot published` to see sampled indexing completions and their record and failed-log counts. For the latest successful snapshot, use `/ct-api/index`; sampling can omit individual runs.
+
+Adjust the two sampling rates in `wrangler.jsonc` to change event volume. Challenges served by the zone firewall are visible in **Security Events**.

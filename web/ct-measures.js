@@ -365,10 +365,8 @@ const ctMeasures = (() => {
   async function head(log, signal) {
     const tiled = log.kind === "Static CT";
     const url = "/ct-api/head/" + encodeURIComponent(log.raw.name);
-    const res = await fetch(url, {
+    const res = await ctFetch(url, {
       cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
     });
     if (!res.ok)
@@ -434,6 +432,7 @@ const ctMeasures = (() => {
         } else heads[id] = await head(log, signal);
         consecutive = 0;
       } catch (error) {
+        if (error instanceof VerificationRequired) controller.abort();
         if (signal.aborted) break;
         failed++;
         consecutive++;

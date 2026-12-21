@@ -119,10 +119,8 @@ async function recentRange(log, signal) {
   let size = log.info.final_tree_head?.tree_size;
   if (size == null) {
     const url = "/ct-api/head/" + encodeURIComponent(log.raw.name);
-    const response = await fetch(url, {
+    const response = await ctFetch(url, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
-      redirect: "error",
-      credentials: "omit",
       cache: "no-store",
     });
     if (!response.ok) throw Error("Tree head unavailable");
@@ -168,7 +166,7 @@ async function syncStartupIndex(index, notify, signal, history = false) {
     notified = 0;
   const known = new Map(logs.map((l) => [l.raw.log_id, l]));
   while (!signal.aborted) {
-    const response = await fetch("/ct-api/index?after=" + after, {
+    const response = await ctFetch("/ct-api/index?after=" + after, {
       cache: "no-store",
       signal,
     });
@@ -186,7 +184,7 @@ async function syncStartupIndex(index, notify, signal, history = false) {
           { ...state, remaining: pending.length - position },
           changed && position % 5 === 0,
         );
-        const batch = await fetch(
+        const batch = await ctFetch(
           "/ct-api/index?snapshot=" + encodeURIComponent(id),
           { cache: "no-store", signal },
         );
@@ -1036,7 +1034,11 @@ globalThis.ctIndex = certificateIndex();
           if (signal.aborted) break;
           failed++;
           lastError = error.message;
-          if (error.name === "QuotaExceededError") break;
+          if (
+            error instanceof VerificationRequired ||
+            error.name === "QuotaExceededError"
+          )
+            break;
         }
       }
     } finally {
