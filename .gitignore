@@ -1,0 +1,14 @@
+# Local work and release artifacts
+/.local/
+/dist/
+/ct-explorer
+/ct-explorer.exe
+/*.zip
+
+# Editor, environment and OS files
+.DS_Store
+.idea/
+.vscode/
+.env
+.env.*
+node_modules/

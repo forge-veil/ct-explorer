@@ -1,0 +1,91 @@
+"use strict";
+const readEndpoints = new Map(
+  ctSnapshot.operators.flatMap((op) =>
+    [...(op.logs || []), ...(op.tiled_logs || [])].map((l) => [
+      l.log_id,
+      l.monitoring_url || l.url,
+    ]),
+  ),
+);
+function sourceURL(l, n, count) {
+  const base = readEndpoints.get(l.raw.log_id);
+  if (!base) return null;
+  if (l.kind === "RFC 6962")
+    return base + "ct/v1/get-entries?start=" + n + "&end=" + (n + count - 1);
+  const parts = String(Math.floor(n / 256)).match(/.{1,3}(?=(?:.{3})*$)/g);
+  return (
+    base +
+    "tile/data/" +
+    parts
+      .map(
+        (part, i) =>
+          (i === parts.length - 1 ? "" : "x") + part.padStart(3, "0"),
+      )
+      .join("/")
+  );
+}
+async function requestEntries(l, n, count, file, report = () => {}, signal) {
+  if (file && file.size > 8 * 1024 * 1024)
+    throw Error("Choose a file up to 8 MiB.");
+  const format = l.kind === "Static CT" ? "tile" : "json";
+  const url = file
+    ? `/ct-api/decode?format=${format}&index=${n}&count=${count}`
+    : "/ct-api/entry/" +
+      encodeURIComponent(l.raw.name) +
+      "?index=" +
+      n +
+      (count > 1 ? "&count=" + count : "");
+  const via = file ? "Local import" : "Local API";
+  report(via + " · Requesting\n" + url);
+  let res;
+  try {
+    res = await fetch(url, {
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal:
+        signal && AbortSignal.any
+          ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+          : AbortSignal.timeout(15000),
+      ...(file && {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: file,
+      }),
+    });
+  } catch (error) {
+    const reason =
+      error.name === "TimeoutError"
+        ? "Timed out after 15 seconds"
+        : "No readable HTTP response";
+    report(via + " · " + reason + "\n" + url);
+    throw Error(reason + ". Check that CT Explorer is running.");
+  }
+  report(via + " · HTTP " + res.status + "\n" + url);
+  if (res.status === 404)
+    throw Error(
+      "No bundled endpoint for this log. Open a saved response instead.",
+    );
+  if (!res.ok) {
+    const reason =
+      (await res.text()).trim().slice(0, 120) || "HTTP " + res.status;
+    const error = Error(
+      file
+        ? reason
+        : reason + ". Check the log and index, or open a saved response.",
+    );
+    error.retrySingle =
+      !file &&
+      /^(Log returned HTTP (400|413|416|422)|Source unavailable|Invalid entry response)$/.test(
+        reason,
+      );
+    throw error;
+  }
+  try {
+    const result = await res.json();
+    return Array.isArray(result) ? result : [result];
+  } catch {
+    throw Error("Local API returned unreadable JSON.");
+  }
+}

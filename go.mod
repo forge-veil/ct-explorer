@@ -1,0 +1,5 @@
+module ct-explorer
+
+go 1.27.5
+
+require golang.org/x/mod v0.42.0

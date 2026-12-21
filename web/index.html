@@ -1,0 +1,1101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>CT Explorer · Certificate Transparency</title>
+    <link rel="icon" href="ct-mark.svg" />
+    <script src="ct-appearance.js"></script>
+    <link rel="stylesheet" href="ct.css" />
+    <script defer src="ct-data.js"></script>
+    <script defer src="ct-reader.js"></script>
+    <script defer src="ct-tree.js"></script>
+    <script defer src="ct-navigation.js"></script>
+    <script defer src="ct.js"></script>
+    <script defer src="ct-measures.js"></script>
+    <script defer src="ct-analytics.js"></script>
+    <script defer src="ct-finder.js"></script>
+    <script defer src="ct-search.js"></script>
+    <script defer src="ct-export.js"></script>
+    <script defer src="ct-locate.js"></script>
+    <script defer src="ct-tour.js"></script>
+  </head>
+  <body>
+    <svg
+      class="glyphSheet"
+      aria-hidden="true"
+      width="0"
+      height="0"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <symbol id="glyph-sideToggle" viewBox="0 0 24 24">
+          <rect x="2" y="3.5" width="20" height="17" rx="4" />
+          <path d="M9 4v16" />
+          <path
+            fill="currentColor"
+            opacity=".16"
+            stroke="none"
+            d="M8 4v16H6q-4 0-4-4V8q0-4 4-4Z"
+          />
+          <path d="M5 8h1M5 11h1" />
+        </symbol>
+        <symbol id="glyph-infoToggle" viewBox="0 0 24 24">
+          <rect x="2" y="3.5" width="20" height="17" rx="4" />
+          <path d="M15 4v16" />
+          <path
+            fill="currentColor"
+            opacity=".18"
+            stroke="none"
+            d="M16 4v16h2q4 0 4-4V8q0-4-4-4Z"
+          />
+        </symbol>
+        <symbol id="glyph-look" viewBox="0 0 24 24">
+          <path
+            d="M1.8 12C4 7.9 7.6 5.4 12 5.4S20 7.9 22.2 12C20 16.1 16.4 18.6 12 18.6S4 16.1 1.8 12Z"
+          />
+          <circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none" />
+          <circle
+            cx="13.2"
+            cy="10.7"
+            r=".9"
+            stroke="none"
+            fill="var(--paper)"
+          />
+        </symbol>
+        <symbol id="glyph-actions" viewBox="0 0 24 24">
+          <g fill="currentColor" stroke="none">
+            <circle cx="5" cy="12" r="1.75" />
+            <circle cx="12" cy="12" r="1.75" />
+            <circle cx="19" cy="12" r="1.75" />
+          </g>
+        </symbol>
+        <symbol id="glyph-refresh" viewBox="0 0 24 24">
+          <path d="M19.4 9a8 8 0 1 0 .1 5.8M14.5 9H20V3.5" stroke-width="2" />
+        </symbol>
+        <symbol id="glyph-query" viewBox="0 0 24 24">
+          <circle cx="10" cy="10" r="6.9" />
+          <path d="m15.1 15.1 5.6 5.6" stroke-width="2.4" />
+        </symbol>
+        <symbol id="glyph-helpButton" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.25" />
+          <circle cx="12" cy="7.7" r="1.25" fill="currentColor" stroke="none" />
+          <path d="M11 11.2h1v5h1" stroke-width="2" />
+        </symbol>
+        <symbol id="glyph-windows" viewBox="0 0 24 24">
+          <rect x="3" y="5" width="18" height="16" rx="3.5" />
+          <path d="M3.5 10h17M8 3v4m8-4v4" />
+          <path d="M8 15.5h8" stroke-width="3" />
+        </symbol>
+        <symbol id="glyph-events" viewBox="0 0 24 24">
+          <path d="M3.1 9a9 9 0 1 1 .8 8M3 4.5V10h5.5M12 7.2V12l3.4 2.2" />
+        </symbol>
+        <symbol id="glyph-next" viewBox="0 0 24 24">
+          <path d="m9 5 7 7-7 7" stroke-width="2.35" />
+        </symbol>
+        <symbol id="glyph-prev" viewBox="0 0 24 24">
+          <path d="m15 5-7 7 7 7" stroke-width="2.35" />
+        </symbol>
+        <symbol id="glyph-close" viewBox="0 0 24 24">
+          <path d="m6 6 12 12M6 18 18 6" stroke-width="2.2" />
+        </symbol>
+        <symbol id="glyph-folder" viewBox="0 0 24 24">
+          <path
+            d="M2 8V6a2 2 0 0 1 2-2h5l2.5 2.5H20a2 2 0 0 1 2 2V17a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3Z"
+            fill="currentColor"
+            fill-opacity=".18"
+          />
+          <path d="M2 9.5h20" />
+        </symbol>
+        <symbol id="glyph-library" viewBox="0 0 24 24">
+          <path
+            d="M3 7.5 12 3l9 4.5-9 4.6Z"
+            fill="currentColor"
+            fill-opacity=".24"
+          />
+          <path d="m3 12 9 4.6 9-4.6M3 16.5l9 4.6 9-4.6" />
+        </symbol>
+        <symbol id="glyph-log" viewBox="0 0 24 24">
+          <rect
+            x="4"
+            y="3"
+            width="16"
+            height="18"
+            rx="3"
+            fill="currentColor"
+            fill-opacity=".12"
+          />
+          <path d="M8.2 3v18M12 8h4m-4 4h3" />
+        </symbol>
+        <symbol id="glyph-cert" viewBox="0 0 24 24">
+          <rect x="2" y="4" width="20" height="14" rx="3" />
+          <path d="M6 8h11M6 12h4M13.5 18v4l3-1.8 3 1.8v-4" />
+          <circle cx="16.5" cy="15.5" r="3.6" fill="var(--paper)" />
+        </symbol>
+        <symbol id="glyph-precert" viewBox="0 0 24 24">
+          <path
+            d="M10 19H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v2M6 8h10m-10 4h5"
+          />
+          <path
+            d="m13 18 6.7-6.7 2.8 2.8-6.7 6.7-3.8 1Z"
+            fill="currentColor"
+            fill-opacity=".15"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <main class="layout" id="explorer">
+      <nav id="sidebar" aria-label="Explorer navigation">
+        <div class="brand">
+          <img src="ct-mark.svg" width="27" alt="" />CT Explorer
+        </div>
+        <h2>Operators</h2>
+        <div id="operators"></div>
+        <a
+          class="guide"
+          href="https://googlechrome.github.io/CertificateTransparency/log_lists.html"
+          target="_blank"
+          rel="noreferrer"
+          >Chrome log directory ↗</a
+        >
+      </nav>
+      <header>
+        <button
+          id="sideToggle"
+          title="Toggle sidebar"
+          aria-label="Toggle sidebar"
+          aria-controls="sidebar"
+          aria-expanded="true"
+        >
+          <svg
+            aria-hidden="true"
+            class="glyph"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+          >
+            <use href="#glyph-sideToggle" />
+          </svg>
+        </button>
+        <h1>Certificate Transparency</h1>
+        <button
+          id="replayTour"
+          title="Take the tour"
+          aria-label="Take the tour"
+          aria-controls="ctTour"
+          aria-haspopup="dialog"
+        >
+          <svg
+            class="glyph"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9.25" />
+            <path d="M16.5 7.5 13.7 13.7 7.5 16.5 10.3 10.3Z" />
+            <path
+              d="M16.5 7.5 13.7 13.7 10.3 10.3Z"
+              fill="currentColor"
+              stroke="none"
+            />
+          </svg>
+          <span>Tour</span>
+        </button>
+        <div class="toolLens logTools" role="group" aria-label="Log tools">
+          <button
+            id="actions"
+            aria-label="Log actions"
+            title="Log actions"
+            aria-haspopup="true"
+          >
+            <svg
+              aria-hidden="true"
+              class="glyph"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+            >
+              <use href="#glyph-actions" />
+            </svg>
+          </button>
+          <button
+            id="refresh"
+            title="Refresh directory"
+            aria-label="Refresh directory"
+          >
+            <svg
+              aria-hidden="true"
+              class="glyph"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+            >
+              <use href="#glyph-refresh" />
+            </svg>
+          </button>
+          <button
+            id="infoToggle"
+            title="Toggle inspector"
+            aria-label="Toggle inspector"
+            aria-controls="detail"
+            aria-expanded="true"
+          >
+            <svg
+              aria-hidden="true"
+              class="glyph"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+            >
+              <use href="#glyph-infoToggle" />
+            </svg>
+          </button>
+          <label class="appearance" title="Appearance">
+            <svg
+              class="glyph"
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9.25" />
+              <path
+                d="M12 2.75a9.25 9.25 0 0 0 0 18.5Z"
+                stroke="none"
+                fill="currentColor"
+              />
+            </svg>
+            <select id="appearance" aria-label="Appearance">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+        </div>
+        <div
+          class="toolLens lookupPair"
+          role="group"
+          aria-label="Certificate tools"
+        >
+          <button
+            aria-keyshortcuts="Meta+Shift+L Control+Shift+L"
+            id="openLocate"
+            aria-haspopup="dialog"
+            aria-controls="locate"
+            aria-label="Locate certificate"
+            title="Locate a certificate or leaf hash in CT logs"
+          >
+            <svg
+              aria-hidden="true"
+              class="glyph"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="12" cy="12" r="8" />
+              <circle cx="12" cy="12" r="2.75" />
+              <path d="M12 1v5M12 18v5M1 12h5M18 12h5" />
+            </svg>
+            Locate
+          </button>
+          <button
+            aria-keyshortcuts="Meta+Shift+F Control+Shift+F"
+            id="query"
+            aria-controls="findCT"
+            aria-haspopup="dialog"
+            aria-label="Search certificates and logs"
+            title="Search certificates and logs (⇧⌘F)"
+          >
+            <svg
+              aria-hidden="true"
+              class="glyph"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+            >
+              <use href="#glyph-query" />
+            </svg>
+            Search
+          </button>
+        </div>
+        <button
+          id="helpButton"
+          popovertarget="hint"
+          aria-label="Search tips and view details"
+          title="Search tips and view details"
+        >
+          <svg
+            aria-hidden="true"
+            class="glyph"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+          >
+            <use href="#glyph-helpButton" />
+          </svg>
+        </button>
+      </header>
+      <section class="map">
+        <div class="modes">
+          <div class="switch" role="group" aria-label="Log view">
+            <button id="windows" title="Expiry windows">
+              <svg
+                aria-hidden="true"
+                class="glyph"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+              >
+                <use href="#glyph-windows" /></svg
+              >Expiry</button
+            ><button id="events" title="Latest state changes">
+              <svg
+                aria-hidden="true"
+                class="glyph"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+              >
+                <use href="#glyph-events" /></svg
+              >Changes
+            </button>
+            <button id="analytics" aria-controls="analyticsPanel">
+              <svg
+                class="glyph"
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M4 19h16M6 15V9m6 6V4m6 11v-4"
+                  stroke-width="2.3"
+                /></svg
+              >Analytics
+            </button>
+          </div>
+          <div class="filters">
+            <span class="findSelect" id="stateControl">
+              <svg
+                class="filterIcon"
+                width="14"
+                height="14"
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              >
+                <path d="M1.5 3.5h13M4 8h8M6.5 12.5h3" />
+              </svg>
+              <select aria-label="Log state" id="state">
+                <option value="">All states</option></select
+              ><svg
+                aria-hidden="true"
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M2 4l4 4 4-4" /></svg
+            ></span>
+            <span class="findSelect"
+              ><select aria-label="Protocol" id="kind">
+                <option value="">Both APIs</option>
+                <option>RFC 6962</option>
+                <option>Static CT</option></select
+              ><svg
+                aria-hidden="true"
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M2 4l4 4 4-4" /></svg
+            ></span>
+          </div>
+        </div>
+        <div id="hint" popover>
+          <div class="hintBody">
+            <b>Search certificates and logs</b>
+            <p>
+              Click Search or press <kbd id="searchKeys">⇧⌘F</kbd>. One keyword
+              searches the directory and locally indexed entries. Use
+              <code>dns:example.com</code> for a domain.
+            </p>
+            <p>
+              Combine words in any order. Use quotes for a phrase or narrow by
+              operator, family, name, id, url, state or api.
+            </p>
+            <code>operator:google argon 2026</code>
+            <p>
+              <code>curve:</code> matches the subject’s EC key.
+              <code>signingcurve:</code> matches a key that verified the
+              certificate signature. Static tiles omit the issuer certificate,
+              so its curve stays unknown.
+            </p>
+            <p>
+              Type <code>type:</code>, <code>state:</code>, <code>api:</code> or
+              <code>algorithm:</code> to see values. Use ↑ and ↓ to choose,
+              Enter to insert or Esc to dismiss.
+            </p>
+            <b>Locate a certificate</b>
+            <p>
+              Choose Locate or press <kbd id="locateKeys">⇧⌘L</kbd> to check
+              inclusion using a certificate or leaf hash. For a live site,
+              export its certificate chain in your browser first.
+            </p>
+            <p><b>Find on this page</b></p>
+            <p>
+              Search up to 32 loaded entries by dns, issuer, subject, type,
+              index, serial, fingerprint, leaf, logged, expires, algorithm,
+              curve or signingcurve.
+            </p>
+            <p>
+              Paste a hex serial like <code>00:AB:12</code> or use
+              <code>serial:dec:43794</code> for decimal. Add an issuer to narrow
+              matches.
+            </p>
+            <code>issuer:"Let's Encrypt" type:precert</code>
+            <p>
+              Use #12 for an exact index. The index box jumps to entries beyond
+              this page.
+            </p>
+            <b>About this view</b>
+            <p id="viewHint"></p>
+          </div>
+        </div>
+        <p id="notice" role="status"></p>
+        <div
+          id="analysisSources"
+          role="group"
+          aria-label="Analytics source"
+          hidden
+        >
+          <button id="observed">Observed</button>
+          <button id="estimated">Estimated</button>
+          <button id="indexed">Indexed</button>
+        </div>
+        <section id="analyticsPanel" aria-label="Analytics" hidden></section>
+        <div class="panes">
+          <div id="rows"></div>
+          <section id="indices" aria-label="Entry indices">
+            <div class="indexTop">
+              <strong>Entries <span id="pageCount" role="status"></span></strong
+              ><button
+                id="loadPage"
+                aria-label="Refresh current page"
+                title="Refresh current page"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="glyph"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                >
+                  <use href="#glyph-refresh" />
+                </svg></button
+              ><button id="earlier" aria-label="Previous page">
+                <svg
+                  aria-hidden="true"
+                  class="glyph"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                >
+                  <use href="#glyph-prev" />
+                </svg></button
+              ><button id="later" aria-label="Next page">
+                <svg
+                  aria-hidden="true"
+                  class="glyph"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                >
+                  <use href="#glyph-next" />
+                </svg>
+              </button>
+            </div>
+            <div class="entryControls">
+              <div class="go">
+                <label for="index" aria-hidden="true">#</label>
+                <input
+                  id="index"
+                  aria-label="Jump to index"
+                  placeholder="Index"
+                  inputmode="numeric"
+                /><button
+                  id="read"
+                  aria-label="Go to entry"
+                  title="Go to entry (Enter)"
+                >
+                  <svg
+                    class="glyph"
+                    width="15"
+                    height="15"
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                  >
+                    <path d="M16 4v6a2 2 0 0 1-2 2H4m4-4-4 4 4 4" />
+                  </svg>
+                </button>
+              </div>
+              <label class="pageFilter">
+                <svg class="glyph" width="14" height="14" aria-hidden="true">
+                  <use href="#glyph-query" />
+                </svg>
+                <input
+                  type="search"
+                  id="entryFilter"
+                  placeholder="Filter"
+                  title="Try dns:example.com type:cert or #12. Open ⓘ for search fields."
+                  aria-label="Search loaded entries on this page"
+              /></label>
+            </div>
+
+            <div id="seek" hidden>
+              <input
+                id="position"
+                type="range"
+                min="0"
+                aria-label="Entry position"
+              />
+              <div>
+                <small id="seekLabel"></small>
+              </div>
+            </div>
+            <p id="indexNote" role="status"></p>
+            <div id="numbers"></div>
+          </section>
+        </div>
+        <div id="path" aria-label="Selection path"></div>
+        <footer><small id="count"></small><span id="summary"></span></footer>
+      </section>
+      <aside id="detail" aria-label="Selected log"></aside>
+      <div
+        class="grip"
+        id="leftGrip"
+        tabindex="0"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Operator sidebar width"
+        title="Drag to resize · Double-click to reset"
+      ></div>
+      <div
+        class="grip"
+        id="rightGrip"
+        tabindex="0"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Inspector width"
+        title="Drag to resize · Double-click to reset"
+      ></div>
+    </main>
+    <dialog id="findCT" aria-label="CT search">
+      <div class="findPanel">
+        <div class="findBody">
+          <div class="findLine">
+            <div class="queryEditor">
+              <span id="querySyntax" aria-hidden="true"></span>
+              <input
+                type="search"
+                id="findText"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="filterChoices"
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                aria-label="Search certificates and logs"
+                autocomplete="off"
+                placeholder="Search by keyword or add a filter"
+                autofocus
+              />
+            </div>
+            <button id="closeFind" aria-label="Close search">
+              <svg
+                aria-hidden="true"
+                class="glyph"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+              >
+                <use href="#glyph-close" />
+              </svg>
+            </button>
+          </div>
+          <div id="filterTools">
+            <div class="filterBar">
+              <div
+                id="quickFields"
+                role="group"
+                aria-label="Suggested filters"
+              ></div>
+              <button
+                id="browseFields"
+                aria-expanded="false"
+                aria-controls="fieldCatalog"
+              >
+                All filters
+              </button>
+            </div>
+            <div id="fieldCatalog" hidden></div>
+          </div>
+          <div
+            id="filterChoices"
+            role="listbox"
+            aria-label="Filter values"
+            hidden
+          ></div>
+          <div class="findLine">
+            <div id="coverage" role="status"></div>
+            <button
+              id="advanced"
+              aria-controls="criteria"
+              aria-expanded="false"
+            >
+              Advanced
+            </button>
+          </div>
+          <a
+            id="serialLookup"
+            hidden
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Opens crt.sh with only the hexadecimal serial number"
+          ></a>
+          <div id="criteria" hidden>
+            <div class="findLine">
+              <span class="findSelect"
+                ><select id="resultType" aria-label="Search within">
+                  <option value="">Everything</option>
+                  <option value="cert">Certificates</option>
+                  <option value="precert">Precertificates</option>
+                  <option value="current" id="findCurrent">
+                    Current log entries
+                  </option>
+                  <option value="logs">Logs</option></select
+                ><svg
+                  aria-hidden="true"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M2 4l4 4 4-4" /></svg
+              ></span>
+              <span class="findSelect"
+                ><select id="findField" aria-label="Match field">
+                  <option value="">Any field</option></select
+                ><svg
+                  aria-hidden="true"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M2 4l4 4 4-4" /></svg
+              ></span>
+              <button id="resetFind">Reset</button>
+            </div>
+            <details id="collect">
+              <summary>
+                <svg
+                  aria-hidden="true"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M2 4l4 4 4-4" /></svg
+                >Expand search coverage
+              </summary>
+              <label id="scanScope"
+                >Include
+                <span class="findSelect"
+                  ><select id="scanLogs">
+                    <option value="current" id="scanCurrent">
+                      Current log
+                    </option>
+                    <option value="usable">Usable logs</option>
+                    <option value="all">All bundled logs</option></select
+                  ><svg
+                    aria-hidden="true"
+                    width="12"
+                    height="12"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M2 4l4 4 4-4" /></svg></span
+              ></label>
+              <p id="collectHint"></p>
+              <div id="rangeFields">
+                <label
+                  >Start <input id="scanStart" type="number" min="0" step="1"
+                /></label>
+                <label
+                  >Entries
+                  <input
+                    id="scanCount"
+                    type="number"
+                    min="1"
+                    max="4096"
+                    value="256"
+                /></label>
+              </div>
+              <div class="scanActions">
+                <button id="scanRange">Index range</button>
+                <button id="scanRecent">Index recent entries</button>
+                <button id="stopScan" hidden>Stop</button>
+              </div>
+              <p id="storageNote"></p>
+              <button id="clearSearchIndex">Clear local index…</button>
+            </details>
+          </div>
+          <small id="startupNote" role="status"></small
+          ><small id="scanNote" role="status"></small>
+        </div>
+        <div id="found"></div>
+        <div class="findPages">
+          <button id="priorFind">Previous</button><span id="findPage"></span
+          ><button id="nextFind">Next</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="quick" aria-labelledby="quickName">
+      <div class="quickbar">
+        <button id="dismissQuick" aria-label="Close preview">
+          <svg
+            aria-hidden="true"
+            class="glyph"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+          >
+            <use href="#glyph-close" />
+          </svg></button
+        ><strong>Quick Look</strong
+        ><button id="priorLog" aria-label="Previous log">
+          <svg
+            aria-hidden="true"
+            class="glyph"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+          >
+            <use href="#glyph-prev" />
+          </svg></button
+        ><button id="nextLog" aria-label="Next log">
+          <svg
+            aria-hidden="true"
+            class="glyph"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+          >
+            <use href="#glyph-next" />
+          </svg>
+        </button>
+      </div>
+      <div id="quickContent"></div>
+    </dialog>
+    <div id="logMenu" popover aria-label="Log actions">
+      <button id="look">Quick Look <small>Space</small></button>
+      <button id="showInfo">Show in Inspector</button>
+      <hr />
+      <button id="copyId">Copy Log ID</button
+      ><button id="copyUrl">Copy Read Endpoint</button>
+      <a id="visit" target="_blank" rel="noreferrer">Open Checkpoint ↗</a>
+      <hr />
+      <button id="saveRecord">Export Record as JSON…</button>
+    </div>
+    <dialog id="locate" aria-labelledby="locateTitle">
+      <div class="findLine">
+        <h2 id="locateTitle">Locate certificate</h2>
+        <button id="closeLocate" aria-label="Close Locate">
+          <svg class="glyph" width="15" height="15" aria-hidden="true">
+            <use href="#glyph-close" />
+          </svg>
+        </button>
+      </div>
+      <div id="locateForm">
+        <div id="locateInputs">
+          <div
+            class="switch"
+            id="locateModes"
+            role="group"
+            aria-label="Lookup method"
+          >
+            <button data-mode="certificate" aria-pressed="true">
+              Certificate
+            </button>
+            <button data-mode="hash" aria-pressed="false">Leaf hash</button>
+          </div>
+          <div id="certificateLookup">
+            <input
+              id="certificateFile"
+              type="file"
+              accept=".pem,.crt,.cer,.der"
+              hidden
+            />
+            <input
+              id="issuerFile"
+              type="file"
+              accept=".pem,.crt,.cer,.der"
+              hidden
+            />
+            <div id="certArea">
+              <button id="pickCert" type="button">
+                <img src="ct-mark.svg" width="40" height="40" alt="" />
+                <strong id="certName"
+                  >Choose a certificate or drop it here</strong
+                >
+                <small id="certFormat">PEM chain or DER certificate</small>
+              </button>
+              <textarea
+                id="certificateText"
+                rows="5"
+                aria-label="Certificate or chain in PEM format"
+                placeholder="Paste PEM certificates, leaf first. Never include a private key."
+                spellcheck="false"
+                hidden
+              ></textarea>
+            </div>
+            <div class="certActions">
+              <button
+                id="togglePaste"
+                aria-controls="certificateText"
+                aria-expanded="false"
+              >
+                Paste PEM
+              </button>
+              <button
+                id="pickIssuer"
+                title="Add the issuer certificate if it is missing from the chain"
+              >
+                Add issuer…
+              </button>
+              <button id="clearCert" hidden>Clear</button>
+            </div>
+            <div class="attachedIssuer" id="attachedIssuer" hidden>
+              <span id="issuerName"></span>
+              <button id="removeIssuer" aria-label="Remove issuer">
+                Remove
+              </button>
+            </div>
+            <button
+              id="exportHelp"
+              aria-expanded="false"
+              aria-controls="exportGuide"
+            >
+              <svg
+                class="guidePreview"
+                width="64"
+                height="46"
+                viewBox="0 0 64 46"
+                aria-hidden="true"
+              >
+                <rect
+                  x="2"
+                  y="3"
+                  width="55"
+                  height="38"
+                  rx="6"
+                  fill="var(--paper)"
+                  stroke="var(--line)"
+                />
+                <path d="M3 15H56" stroke="var(--line)" />
+                <circle cx="8" cy="9" r="1.6" fill="#ff6059" />
+                <circle cx="13" cy="9" r="1.6" fill="#ffbf2f" />
+                <circle cx="18" cy="9" r="1.6" fill="#28c941" />
+                <rect
+                  x="9"
+                  y="21"
+                  width="28"
+                  height="5"
+                  rx="2"
+                  fill="var(--track)"
+                />
+                <rect
+                  x="9"
+                  y="30"
+                  width="20"
+                  height="3"
+                  rx="1.5"
+                  fill="var(--track)"
+                />
+                <circle cx="46" cy="27" r="12" fill="#087cf5" />
+                <path fill="white" d="M43 21.5l9 5.5-9 5.5z" />
+              </svg>
+              <span
+                ><strong id="exportLabel">How to export a certificate</strong
+                ><small id="exportIntro"></small
+              ></span>
+              <svg class="glyph" width="16" height="16" aria-hidden="true">
+                <use href="#glyph-next" />
+              </svg>
+            </button>
+          </div>
+          <div id="hashLookup" hidden>
+            <label
+              >CT log<span class="findSelect"
+                ><select id="locateLog"></select
+                ><svg
+                  aria-hidden="true"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M2 4l4 4 4-4" /></svg></span
+            ></label>
+            <label id="locateIDLabel"
+              >Log ID<input
+                id="locateID"
+                spellcheck="false"
+                placeholder="Hex or Base64"
+            /></label>
+            <label
+              >Merkle leaf hash<input
+                id="locateHash"
+                spellcheck="false"
+                placeholder="Hex or Base64, not the certificate fingerprint"
+            /></label>
+            <label id="locateIndexLabel" hidden
+              >Static log entry index<input
+                type="number"
+                id="locateIndex"
+                min="0"
+                placeholder="Required for static logs"
+            /></label>
+          </div>
+          <div class="findLine locateFooter">
+            <p>Only listed CT logs receive proof and entry requests.</p>
+            <button id="runLocate">Locate</button>
+          </div>
+          <p role="status" id="locateStatus"></p>
+        </div>
+        <section id="lookupResults" hidden aria-labelledby="lookupSubject">
+          <h3
+            id="lookupSubject"
+            tabindex="-1"
+            aria-describedby="lookupSummary"
+          ></h3>
+          <p id="lookupSummary"></p>
+          <div id="sightings"></div>
+          <button id="editLookup">Edit lookup</button>
+        </section>
+      </div>
+      <section id="exportGuide" aria-label="Certificate export guide" hidden>
+        <div class="findLine">
+          <span class="findSelect"
+            ><select id="exportBrowser" aria-label="Browser used for export">
+              <option value="chrome">Chrome</option>
+              <option value="edge">Microsoft Edge</option>
+              <option value="firefox">Firefox</option>
+              <option value="safari">Safari on Mac</option>
+              <option value="mobile">Mobile</option>
+              <option value="other">Other browsers</option></select
+            ><svg
+              aria-hidden="true"
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M2 4l4 4 4-4" /></svg
+          ></span>
+          <small id="exportProgress"></small>
+        </div>
+        <button id="exportImage" aria-describedby="exportCopy"></button>
+        <div aria-live="polite" aria-atomic="true">
+          <h3 id="exportHeading"></h3>
+          <p id="exportCopy"></p>
+        </div>
+        <div class="findLine">
+          <button id="exportBack">Back</button>
+          <div id="exportSteps" role="group" aria-label="Jump to step"></div>
+          <button id="exportNext">Next</button>
+        </div>
+      </section>
+    </dialog>
+    <dialog id="ctTour" aria-labelledby="tourTitle" aria-describedby="tourCopy">
+      <button id="tourSpot" tabindex="-1" aria-label="Continue tour"></button>
+      <div id="tourBubble">
+        <div id="tourCard">
+          <div class="findLine">
+            <span class="findSelect">
+              <select id="tourChapter" aria-label="Tour section"></select>
+              <svg
+                aria-hidden="true"
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              >
+                <path d="M2 4l4 4 4-4" />
+              </svg>
+            </span>
+            <button id="skipTour">Skip tour</button>
+          </div>
+          <button id="tourImage" aria-describedby="tourCopy"></button>
+          <div aria-live="polite" aria-atomic="true" class="tourText">
+            <h2 id="tourTitle"></h2>
+            <p id="tourCopy"></p>
+            <p id="tourTip"></p>
+          </div>
+          <div class="findLine tourActions">
+            <button id="tourBack">Back</button>
+            <div
+              id="tourSteps"
+              role="group"
+              aria-label="Jump to tour step"
+            ></div>
+            <button id="tourNext" autofocus>Next</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+  </body>
+</html>

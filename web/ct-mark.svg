@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>CT Explorer</title>
+  <defs>
+    <linearGradient id="blue" x1="0.2" y1="0" x2="0.65" y2="1">
+      <stop stop-color="#c5efff" stop-opacity=".55"/>
+      <stop offset=".46" stop-color="#73bafa" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#397ed9" stop-opacity=".36"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".22" y2="1">
+      <stop stop-color="#fff" stop-opacity=".85"/>
+      <stop offset=".55" stop-color="#fff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#cdefff" stop-opacity=".55"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".3" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".68" stop-color="#f6fcff"/>
+      <stop offset="1" stop-color="#c2e7ff"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="1" x2=".6" y2=".4">
+      <stop stop-color="#66b0ff"/>
+      <stop offset="1" stop-color="#c9efff"/>
+    </linearGradient>
+    <path id="tile" d="M32 1C8 1 1 2 1 32s7 31 31 31 31-1 31-31S56 1 32 1Z"/>
+    <path id="page" d="M10 15q0-6 6-6h20l11 11v27q0 6-6 6H16q-6 0-6-6Z"/>
+    <linearGradient id="steel" x1=".1" y1=".1" x2=".85" y2=".85">
+      <stop stop-color="white"/>
+      <stop offset=".39" stop-color="#99b9df"/>
+      <stop offset=".65" stop-color="#f4ffff"/>
+      <stop offset="1" stop-color="#89a6cf"/>
+    </linearGradient>
+    <radialGradient id="glass" cx=".65" cy=".72" r=".78">
+      <stop stop-color="#e5ffff"/>
+      <stop offset=".65" stop-color="#80dfff"/>
+      <stop offset="1" stop-color="#3287d8"/>
+    </radialGradient>
+    <linearGradient id="gold" x2=".3" y2="1">
+      <stop stop-color="#ffe678"/>
+      <stop offset="1" stop-color="#ff9900"/>
+    </linearGradient>
+  </defs>
+  <use href="#tile" fill="url(#blue)" stroke="#5086be" stroke-opacity=".29"/>
+  <use href="#tile" transform="translate(.75 .75) scale(.9765625)" stroke="url(#edge)" stroke-width="1.5"/>
+  <use href="#page" y="2" fill="#002c98" opacity=".38"/>
+  <use href="#page" fill="url(#paper)" stroke="#477cae" stroke-opacity=".28"/>
+  <path d="M36 9v7q0 4 4 4h7" fill="url(#fold)"/>
+  <g stroke-linecap="round">
+    <path d="M17 18h13" stroke="#2675cb" stroke-width="3.5"/>
+    <path d="M17 25h15M17 30h12" stroke="#91bdec" stroke-width="2.5"/>
+    <path d="M17 41v8l3-2 3 2v-8" fill="#de6623"/>
+    <circle cx="20" cy="40" r="5" fill="url(#gold)" stroke="#e79309"/>
+    <circle cx="39" cy="34" r="14" fill="#063283" opacity=".3"/>
+    <path d="M47 41l6 8" stroke="url(#steel)" stroke-width="8"/>
+    <path d="M47 41l6 8" stroke="#0d2656" stroke-width="6"/>
+    <path d="M49 42l4 6" stroke="#577498" stroke-width="1.5"/>
+    <circle cx="39" cy="32" r="13" fill="#102e5c" stroke="url(#steel)" stroke-width="1.8"/>
+    <circle cx="39" cy="32" r="9.8" fill="url(#glass)"/>
+    <path d="M32 31q1-5 6-6" stroke="#fff" stroke-width="2.2" opacity=".88"/>
+  </g>
+</svg>
