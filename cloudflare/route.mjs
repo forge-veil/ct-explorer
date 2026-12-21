@@ -1,3 +1,4 @@
+import { readIndex } from "./snapshots.mjs";
 const site = "https://ct-explorer.app";
 const uploads = new Map([
   ["/ct-api/locate", ["application/json", 2 << 20]],
@@ -15,6 +16,7 @@ export async function route(request, env) {
   const url = new URL(request.url);
   if (url.origin !== site)
     return reject(403, "HTTPS required on ct-explorer.app.");
+  if (url.pathname.startsWith("/internal/")) return reject(404, "Not found.");
   const { headers, method } = request;
   const origin = headers.get("Origin");
   const upload = uploads.get(url.pathname);
@@ -45,6 +47,8 @@ export async function route(request, env) {
       return reject(429, "Rate limit reached. Retry in one minute.", {
         "Retry-After": "60",
       });
+    if (url.pathname === "/ct-api/index" && env.CT_INDEX)
+      return await readIndex(env.CT_INDEX, url);
     return await env.EXPLORER.getByName("production").fetch(request);
   } catch {
     return reject(503, "CT Explorer is temporarily unavailable.", {

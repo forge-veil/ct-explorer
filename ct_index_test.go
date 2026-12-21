@@ -102,6 +102,41 @@ func testStartupIndex(t *testing.T) {
 	if w.Code != 400 {
 		t.Fatal(w.Code)
 	}
+
+	// Exercise scheduled collection against the same two operators and frames.
+	var collector hostedCollector
+	poll := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "http://container/internal/collect", nil)
+		r.Header.Set("X-CT-Job", "1800000000000")
+		w := httptest.NewRecorder()
+		collector.ServeHTTP(w, r)
+		return w
+	}
+	if w := poll(); w.Code != 202 {
+		t.Fatal(w.Code)
+	}
+	time.Sleep(time.Minute)
+	w = poll()
+	var batch struct {
+		Records, Failed int
+		Pages           []struct {
+			ID   string
+			Rows []entry
+		}
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &batch) != nil || batch.Records != 34 || batch.Failed != 0 {
+		t.Fatalf("scheduled batch: status=%d records=%d failed=%d", w.Code, batch.Records, batch.Failed)
+	}
+	for _, page := range batch.Pages {
+		if page.ID == tiled.ID && (len(page.Rows) != 32 || page.Rows[0].Index != 480) {
+			t.Fatal("expected newest 32 entries of a completed tile")
+		}
+		for _, row := range page.Rows {
+			if row.DER != nil || row.Leaf != nil {
+				t.Fatal("raw bytes in scheduled batch")
+			}
+		}
+	}
 }
 
 func TestIndexPacing(t *testing.T) {

@@ -1,21 +1,28 @@
 "use strict";
 
 function certificateIndex() {
-  const memory = new Map();
+  const memory = new Map(),
+    completed = new Set();
   const db = new Promise((resolve) => {
     // Keep the original database name so existing certificate indexes survive upgrades.
-    const req = indexedDB.open("securitykit-ct", 1);
-    req.onupgradeneeded = () =>
-      req.result.createObjectStore("entries", { keyPath: ["log", "Index"] });
-    req.onsuccess = () => resolve(req.result);
+    const req = indexedDB.open("securitykit-ct", 2);
+    req.onupgradeneeded = ({ oldVersion }) => {
+      if (oldVersion < 1)
+        req.result.createObjectStore("entries", { keyPath: ["log", "Index"] });
+      req.result.createObjectStore("snapshots");
+    };
+    req.onsuccess = () => {
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
     req.onerror = req.onblocked = () => resolve(null);
   }).catch(() => null);
   function write(conn, callback) {
     return new Promise((resolve, reject) => {
-      const tx = conn.transaction("entries", "readwrite");
+      const tx = conn.transaction(["entries", "snapshots"], "readwrite");
       tx.oncomplete = resolve;
       tx.onabort = () => reject(tx.error);
-      callback(tx.objectStore("entries"));
+      callback(tx.objectStore("entries"), tx.objectStore("snapshots"));
     });
   }
   return {
@@ -31,9 +38,47 @@ function certificateIndex() {
       else for (const row of rows) memory.set(row.log + ":" + row.Index, row);
       analyticsView.changed();
     },
+    async synced() {
+      const conn = await db;
+      if (!conn) return new Set(completed);
+      return new Promise((resolve, reject) => {
+        const req = conn
+          .transaction("snapshots")
+          .objectStore("snapshots")
+          .getAllKeys();
+        req.onsuccess = () => resolve(new Set(req.result));
+        req.onerror = () => reject(req.error);
+      });
+    },
+    async importBatch(id, pages, known, signal) {
+      const conn = await db;
+      if (signal.aborted) return;
+      const rows = [];
+      for (const page of pages) {
+        if (!known.has(page.id)) continue;
+        for (const { DER, Leaf, ...metadata } of page.rows)
+          rows.push({ ...metadata, log: page.id });
+      }
+      if (conn) {
+        // A failed import must not leave a checkpoint for a partial batch.
+        await write(conn, (entries, snapshots) => {
+          for (const row of rows) entries.put(row);
+          snapshots.put(true, id);
+        });
+      } else {
+        for (const row of rows) memory.set(row.log + ":" + row.Index, row);
+        completed.add(id);
+      }
+      analyticsView.changed();
+    },
     async clear() {
       const conn = await db;
-      if (conn) await write(conn, (store) => store.clear());
+      if (conn)
+        await write(conn, (store, snapshots) => {
+          store.clear();
+          snapshots.clear();
+        });
+      completed.clear();
       memory.clear();
       analyticsView.changed(true);
     },
@@ -118,7 +163,7 @@ async function collectEntries(log, start, end, signal, save) {
 
 // The server only publishes metadata for bundled logs. Reuse the same
 // (log ID, index) key as manual scans so overlapping results appear once.
-async function syncStartupIndex(index, notify, signal) {
+async function syncStartupIndex(index, notify, signal, history = false) {
   let after = 0,
     notified = 0;
   const known = new Map(logs.map((l) => [l.raw.log_id, l]));
@@ -127,9 +172,33 @@ async function syncStartupIndex(index, notify, signal) {
       cache: "no-store",
       signal,
     });
-    if (!response.ok)
-      throw Error("Startup index unavailable. Restart CT Explorer.");
+    if (!response.ok) throw Error("Index unavailable. Try again later.");
     const state = await response.json();
+    if (Array.isArray(state.snapshots)) {
+      // Start with the newest sample and defer the rest until Search is opened.
+      const ids = history ? state.snapshots : state.snapshots.slice(0, 1);
+      const synced = await index.synced();
+      const pending = ids.filter((id) => !synced.has(id));
+      let changed = false;
+      for (const [position, id] of pending.entries()) {
+        if (signal.aborted) return;
+        notify(
+          { ...state, remaining: pending.length - position },
+          changed && position % 5 === 0,
+        );
+        const batch = await fetch(
+          "/ct-api/index?snapshot=" + encodeURIComponent(id),
+          { cache: "no-store", signal },
+        );
+        if (!batch.ok)
+          throw Error("Snapshot unavailable. Reopen Search to retry.");
+        const { pages } = await batch.json();
+        await index.importBatch(id, pages, known, signal);
+        changed = true;
+      }
+      if (!signal.aborted) notify(state, changed);
+      return;
+    }
     for (const page of state.pages || []) {
       if (signal.aborted) return;
       const l = known.get(page.id);
@@ -679,6 +748,7 @@ globalThis.ctIndex = certificateIndex();
     scanOptions();
     if (helping) help.hidePopover();
     dialog.showModal();
+    if (hosted) syncHistory();
     input.focus();
     search();
   }
@@ -823,11 +893,19 @@ globalThis.ctIndex = certificateIndex();
         : "Storage unavailable. The index lasts until you reload."),
   );
   const startup = new AbortController();
-  syncStartupIndex(
-    ctIndex,
-    (state, hasEntries) => {
-      if (state.heads) ctMeasures.ingest(state.heads);
-      const note = $("startupNote");
+  function showSync(state, hasEntries) {
+    if (state.heads) ctMeasures.ingest(state.heads);
+    const note = $("startupNote");
+    if (state.snapshots) {
+      const latest = state.snapshots[0];
+      note.textContent = state.remaining
+        ? "Syncing public snapshots · " + state.remaining + " remaining"
+        : latest
+          ? "Latest sample · " +
+            new Date(Number(latest)).toLocaleString() +
+            (state.failed ? " · " + state.failed + " logs unavailable" : "")
+          : "Waiting for the first public snapshot.";
+    } else
       note.textContent = state.running
         ? state.total
           ? "Indexing usable logs… " + state.done + " / " + state.total
@@ -837,18 +915,41 @@ globalThis.ctIndex = certificateIndex();
             ? state.failed + " logs unavailable during startup"
             : ""
           : "";
-      if (
-        hasEntries &&
-        dialog.open &&
-        !page &&
-        !found.contains?.(document.activeElement)
-      )
-        search();
-    },
-    startup.signal,
-  ).catch((error) => {
-    if (!startup.signal.aborted) $("startupNote").textContent = error.message;
-  });
+    if (
+      hasEntries &&
+      dialog.open &&
+      !page &&
+      !found.contains?.(document.activeElement)
+    )
+      search();
+  }
+  let nextCheck = 0,
+    syncing = false;
+  function syncError(error) {
+    nextCheck = 0;
+    if (!startup.signal.aborted)
+      $("startupNote").textContent =
+        error.name === "QuotaExceededError"
+          ? "Browser storage full. Clear the local index to free space."
+          : error.message;
+  }
+  const initial = syncStartupIndex(ctIndex, showSync, startup.signal).catch(
+    syncError,
+  );
+  async function syncHistory() {
+    if (startup.signal.aborted || syncing || Date.now() < nextCheck) return;
+    syncing = true;
+    try {
+      await initial;
+      if (startup.signal.aborted) return;
+      await syncStartupIndex(ctIndex, showSync, startup.signal, true);
+      nextCheck = Date.now() + 15 * 60 * 1000;
+    } catch (error) {
+      syncError(error);
+    } finally {
+      syncing = false;
+    }
+  }
   $("clearSearchIndex").onclick = async () => {
     if (!confirm("Remove all indexed CT metadata from this browser?")) return;
     try {

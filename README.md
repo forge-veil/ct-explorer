@@ -65,7 +65,7 @@ The bundled [Chrome log directory](https://www.gstatic.com/ct/log_list/v3/all_lo
 
 - **CI** runs on pull requests, pushes to `main` and manual runs. It checks the code, builds the Linux executable and smoke-tests both the executable and Docker image with startup indexing disabled.
 - **Release** runs when a tag matching `v*` is pushed. It builds the six native packages and source ZIP, verifies the checksums and publishes the files with release notes on GitHub. Only the publishing job has repository write access.
-- **Deploy to Cloudflare** is disabled by default. Once enabled, successful pushes to `main` and manual **CI** runs on `main` invoke it. Pull requests never deploy.
+- The **Deploy to Cloudflare** job in CI is disabled by default. Once enabled, successful pushes to `main` and manual **CI** runs on `main` invoke it. Pull requests never deploy.
 
 ## Public deployment
 
@@ -73,8 +73,18 @@ The root `wrangler.jsonc` maps the Worker to `https://ct-explorer.app` as a Clou
 
 The Worker limits each client IP to 240 reads (including UI assets) and 12 combined Locate and file import requests per minute. Limits are approximate per Cloudflare location. Shared IPs share a quota. The server also bounds concurrent API calls and imports. The rate limits are not a spending cap.
 
-1. Confirm the target account has Workers Paid and the active `ct-explorer.app` zone. Check that the apex hostname is available for a Custom Domain. Do not remove existing DNS records without checking their use. Wrangler provisions the domain and certificate during deployment.
-2. In GitHub, restrict the `production` environment to `main`. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The workflow also accepts those two names as repository secrets. Environment secrets take precedence. The account ID can also be an Actions variable. Keep the API token in Secrets. The token needs Worker, Container and custom domain deployment permissions for this account and zone.
+1. Enable R2, then confirm the target account has Workers Paid and the active `ct-explorer.app` zone. Check that the apex hostname is available for a Custom Domain. Do not remove existing DNS records without checking their use. Wrangler provisions the domain and certificate during deployment.
+2. In GitHub, restrict the `production` environment to `main`. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The CI deployment job reads them directly from `production` and checks for missing values before installing Wrangler. The token needs Workers R2 Storage write access for bucket provisioning plus Worker, Container and custom domain deployment permissions for this account and zone.
 3. Keep the repository variable `CLOUDFLARE_DEPLOY_ENABLED` unset for the first push. CI checks the local and hosted Docker modes and runs `wrangler deploy --dry-run` without production credentials.
 4. After CI passes, set `CLOUDFLARE_DEPLOY_ENABLED` to `true` and choose **Actions → CI → Run workflow** on `main`. Subsequent pushes to `main` will deploy after checks pass. Unsetting the variable stops future deployments but leaves the running service in place.
 5. Verify the homepage, `/ct-api/index`, live entry browsing and Locate using a public certificate. If a deployment fails, inspect the Actions logs before retrying.
+
+## Persistent hosted index
+
+Cloudflare Cron invokes the Worker at 00:17, 06:17, 12:17 and 18:17 UTC. Each run asks the named container to sample up to 32 entries per usable bundled log using the existing per-operator limits. Static logs use the tail of the last complete tile. This is sampled coverage and can miss issuances between runs.
+
+The `CT_INDEX` binding uses [Wrangler automatic provisioning](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning). Enable R2 in the deployment account before pushing. Keep the bucket private and retain the Worker and binding names across deployments. For an existing dedicated bucket, specify its `bucket_name` in `wrangler.jsonc` instead. The Worker uses its binding at runtime and needs no S3 access keys.
+
+The collector stores metadata from public CT reads only. It publishes the catalog after the data write and retains 28 successful batches. A failed or empty run leaves the previous catalog available. Logs that fail individually are counted in `failed`. The bucket is independent of the container lifetime. User searches, uploaded files, raw certificate bytes and Locate inputs do not enter the snapshots.
+
+After deployment, check `https://ct-explorer.app/ct-api/index`. The `snapshots` array is empty until the first scheduled run completes. Its identifiers are UTC Unix timestamps in milliseconds, newest first. Check the Worker’s scheduled events for failures. Remove the cron schedule and redeploy to stop future collection. Disabling the GitHub deployment job alone does not stop a deployed schedule.

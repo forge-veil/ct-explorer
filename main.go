@@ -69,6 +69,7 @@ func allowedBrowserRequest(r *http.Request, hosted bool) bool {
 
 func ctExplorerHandler() http.Handler {
 	hosted := os.Getenv("CT_HOSTED") == "true"
+	collector := new(hostedCollector)
 	slots := make(chan struct{}, 12)
 	imports := make(chan struct{}, 2)
 	ui, err := fs.Sub(assets, "web")
@@ -81,6 +82,10 @@ func ctExplorerHandler() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if hosted && r.URL.Path == "/internal/collect" {
+			collector.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/ct-api/") {
 			if !allowedBrowserRequest(r, hosted) {
 				http.Error(w, "Use the same CT Explorer origin.", http.StatusForbidden)

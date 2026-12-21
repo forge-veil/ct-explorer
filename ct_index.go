@@ -20,6 +20,7 @@ type observedHead struct {
 
 // Completed pages are immutable. Each browser can catch up independently.
 type startupSnapshot struct {
+	byteLimit                                 int
 	heads                                     map[string]observedHead
 	mu                                        sync.RWMutex
 	pages                                     []json.RawMessage
@@ -312,7 +313,11 @@ func (s *startupSnapshot) collect(ctx context.Context, l ctLog, depth int, reade
 				return err
 			}
 			s.mu.Lock()
-			if s.storedBytes+len(page) > 256<<20 {
+			limit := s.byteLimit
+			if limit == 0 {
+				limit = 256 << 20
+			}
+			if s.storedBytes+len(page) > limit {
 				s.mu.Unlock()
 				return fmt.Errorf("startup metadata limit reached")
 			}

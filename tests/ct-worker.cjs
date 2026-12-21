@@ -118,7 +118,12 @@ async function bridgeTest() {
   let starts = 0,
     probes = 0;
   const port = {
-    async fetch(req) {
+    async fetch(req, options) {
+      if (req === "http://container/internal/collect") {
+        assert.equal(options.method, "POST");
+        assert.equal(options.headers["X-CT-Job"], "1800000000000");
+        return new Response(null, { status: 202 });
+      }
       if (typeof req === "string") {
         probes++;
         return new Response(null);
@@ -126,6 +131,7 @@ async function bridgeTest() {
       assert.equal(req.url, "http://container/ct-api/locate");
       assert.equal(req.headers.get("Origin"), site);
       assert.equal(req.headers.get("Cookie"), null);
+      assert.equal(req.headers.get("X-CT-Job"), null);
       assert.equal(req.headers.get("Authorization"), null);
       assert.equal(req.headers.get("X-Forwarded-Host"), null);
       assert.equal(req.headers.get("Content-Type"), "application/json");
@@ -157,12 +163,14 @@ async function bridgeTest() {
       headers: {
         Origin: site,
         Cookie: "example=1",
+        "X-CT-Job": "1800000000000",
         Authorization: "example",
         "X-Forwarded-Host": "other.test",
         "Content-Type": "application/json",
       },
     });
   await Promise.all([app.fetch(request()), app.fetch(request())]);
+  assert.equal((await app.collect("1800000000000")).status, 202);
   assert.equal(starts, 1);
   assert.equal(probes, 1);
   console.log("CT container forwarding and shared startup passed");

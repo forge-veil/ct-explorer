@@ -1,7 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { route } from "./route.mjs";
 
-export default { fetch: route };
+import { refresh } from "./snapshots.mjs";
+
+export default { fetch: route, scheduled: refresh };
 
 // One named instance shares the Go concurrency limits across callers.
 export class Explorer extends DurableObject {
@@ -16,7 +18,7 @@ export class Explorer extends DurableObject {
     }
   }
 
-  async fetch(request) {
+  async ready() {
     const container = this.ctx.container;
     if (!container.running || this.starting) {
       this.starting ??= this.start(container).finally(() => {
@@ -24,6 +26,19 @@ export class Explorer extends DurableObject {
       });
       await this.starting;
     }
+    return container.getTcpPort(8080);
+  }
+
+  async collect(id) {
+    const port = await this.ready();
+    return port.fetch("http://container/internal/collect", {
+      method: "POST",
+      headers: { "X-CT-Job": id },
+    });
+  }
+
+  async fetch(request) {
+    const port = await this.ready();
     const url = new URL(request.url);
     url.protocol = "http:";
     url.host = "container";
@@ -38,7 +53,7 @@ export class Explorer extends DurableObject {
     for (const name of [...upstream.headers.keys()]) {
       if (!allowed.has(name)) upstream.headers.delete(name);
     }
-    return container.getTcpPort(8080).fetch(upstream);
+    return port.fetch(upstream);
   }
 
   async start(container) {
