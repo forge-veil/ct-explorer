@@ -2,6 +2,12 @@ name: Deploy to Cloudflare
 
 on:
   workflow_call:
+    # The production environment can supply either value directly.
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
 
 permissions:
   contents: read
@@ -24,10 +30,17 @@ jobs:
           node-version: '24'
       - run: sh scripts/setup-wrangler.sh
       - name: Deploy Worker and container
+        shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          : "${CLOUDFLARE_API_TOKEN:?Missing production API token}"
-          : "${CLOUDFLARE_ACCOUNT_ID:?Missing production account ID}"
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Set $name under GitHub Actions secrets for the production environment or repository."
+              missing=1
+            fi
+          done
+          if [[ "$missing" == 1 ]]; then exit 1; fi
           wrangler deploy
