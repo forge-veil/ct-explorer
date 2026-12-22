@@ -77,18 +77,10 @@ const ctMeasures = (() => {
     drawActivity();
   }
   function activityHeader() {
-    const options = [24, 7, 30, 365].map(n =>
-      `<option value="${n}"${range === n ? " selected" : ""}>Last ${n === 24 ? "24h" : n + "d"}</option>`
-    ).join("");
+    for (const n of [24, 7, 30, 365])
+      $("range" + n).setAttribute("aria-pressed", String(n === range));
     const scale = range === 24 ? "Hourly" : range === 365 ? "10 days" : "Daily";
-    return `<div class="axis"><span>Log</span><span>Total entries</span><span>${scale}</span>
-      <label class="findSelect">
-        <select id="activityRange" aria-label="Activity range">${options}</select>
-        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none"
-          stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M2 4l4 4 4-4"/>
-        </svg>
-      </label></div>`;
+    return `<div class="axis"><span>Log</span><span>Total entries</span><span>${scale}</span><span>Added</span></div>`;
   }
   const hour = 3600000;
   const compact = new Intl.NumberFormat("en", {
@@ -220,13 +212,13 @@ const ctMeasures = (() => {
     $("activityChecks").querySelector(".checkedInterval")?.scrollIntoView({ block: "center" });
   }
   $("closeActivity").onclick = () => $("activityDetails").close();
-  directory.addEventListener("change", (event) => {
-    if (event.target.id !== "activityRange") return;
-    range = Number(event.target.value);
-    directory.querySelector(".axis").outerHTML = activityHeader();
-    $("activityRange").focus({ preventScroll: true });
-    drawActivity();
-  });
+  for (const n of [24, 7, 30, 365]) {
+    $("range" + n).onclick = () => {
+      range = n;
+      directory.querySelector(".axis").outerHTML = activityHeader();
+      drawActivity();
+    };
+  }
   function showActivityTip(event) {
     if ($("activityDetails").open) return;
     const row = event.target.closest(".row[data-log]");

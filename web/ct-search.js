@@ -134,6 +134,7 @@ function certificateIndex() {
         });
       completed.clear();
       memory.clear();
+      globalThis.issuerView?.clear();
       analyticsView.changed(true);
       globalThis.scheduleSightingRefresh?.();
     },

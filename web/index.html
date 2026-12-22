@@ -15,6 +15,7 @@
       <script src="ct.js"></script>
       <script src="ct-measures.js"></script>
       <script src="ct-analytics.js"></script>
+      <script src="ct-issuers.js"></script>
       <script src="ct-finder.js"></script>
       <script src="ct-search.js"></script>
       <script src="ct-export.js"></script>
@@ -105,6 +106,16 @@
         <symbol id="glyph-prev" viewBox="0 0 24 24">
           <path d="m15 5-7 7 7 7" stroke-width="2.35" />
         </symbol>
+        <symbol id="glyph-expand-all" viewBox="0 0 24 24">
+          <path d="m6 9 6-6 6 6M6 15l6 6 6-6" stroke-width="2.2" />
+        </symbol>
+        <symbol id="glyph-collapse-all" viewBox="0 0 24 24">
+          <path d="m6 4 6 6 6-6M6 20l6-6 6 6" stroke-width="2.2" />
+        </symbol>
+        <symbol id="glyph-minus-circle" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M7.5 12h9" stroke-width="2.4" />
+        </symbol>
         <symbol id="glyph-close" viewBox="0 0 24 24">
           <path d="m6 6 12 12M6 18 18 6" stroke-width="2.2" />
         </symbol>
@@ -158,8 +169,42 @@
         <div class="brand">
           <img src="ct-mark.svg" width="27" alt="" />CT Explorer
         </div>
-        <h2>Operators</h2>
-        <div id="operators"></div>
+        <div id="sections">
+          <h2>Explore</h2>
+          <button id="ctLogs" aria-controls="rows">
+            <svg class="glyph" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24"><use href="#glyph-log"/></svg>CT Logs
+          </button>
+          <button id="issuers" aria-controls="issuerPanel" title="Issuer hierarchy">
+              <svg class="glyph" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24">
+                <rect x="9" y="2" width="6" height="6" rx="1.5"/>
+                <path d="M12 8v4M5 16v-4h14v4"/>
+                <rect x="2" y="16" width="6" height="6" rx="1.5"/>
+                <rect x="16" y="16" width="6" height="6" rx="1.5"/>
+              </svg>Issuers
+            </button>
+          <button id="activity" title="Log activity">
+              <svg class="glyph" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24">
+                <path d="M2 12h5l3-8 4 16 3-8h5" stroke-width="2"/>
+              </svg>Activity
+            </button>
+          <h2>Insights</h2>
+          <button id="analytics" aria-controls="analyticsPanel">
+              <svg
+                class="glyph"
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M4 19h16M6 15V9m6 6V4m6 11v-4"
+                  stroke-width="2.3"
+                /></svg
+              >Analytics
+            </button>
+        </div>
+        <h2 id="operatorHeading">Filter by operator</h2>
+        <div id="operators" role="group" aria-labelledby="operatorHeading"></div>
         <a
           class="guide"
           href="https://googlechrome.github.io/CertificateTransparency/log_lists.html"
@@ -187,6 +232,15 @@
               <use href="#glyph-sideToggle" />
             </svg>
           </button>
+          <span class="findSelect" id="sectionPicker">
+            <select id="sectionChoice" aria-label="Explorer section">
+              <option value="ctLogs">CT Logs</option>
+              <option value="issuers">Issuers</option>
+              <option value="activity">Activity</option>
+              <option value="analytics">Analytics</option>
+            </select>
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round"><path d="M2 4l4 4 4-4"/></svg>
+          </span>
           <h1>Certificate Transparency</h1>
           <button
             id="replayTour"
@@ -351,7 +405,7 @@
       </header>
       <section class="map">
         <div class="modes">
-          <div class="switch" role="group" aria-label="Log view">
+          <div class="switch" id="logModes" role="group" aria-label="CT log view">
             <button id="windows" title="Expiry windows">
               <svg
                 aria-hidden="true"
@@ -361,12 +415,8 @@
                 viewBox="0 0 24 24"
               >
                 <use href="#glyph-windows" /></svg
-              >Expiry</button
-            ><button id="activity" title="Log activity">
-              <svg class="glyph" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24">
-                <path d="M2 12h5l3-8 4 16 3-8h5" stroke-width="2"/>
-              </svg>Activity
-            </button><button id="events" title="Latest state changes">
+              >Expiry</button>
+            <button id="events" title="Latest state changes">
               <svg
                 aria-hidden="true"
                 class="glyph"
@@ -377,20 +427,21 @@
                 <use href="#glyph-events" /></svg
               >Changes
             </button>
-            <button id="analytics" aria-controls="analyticsPanel">
-              <svg
-                class="glyph"
-                aria-hidden="true"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  d="M4 19h16M6 15V9m6 6V4m6 11v-4"
-                  stroke-width="2.3"
-                /></svg
-              >Analytics
-            </button>
+          </div>
+          <div class="switch" id="issuerModes" role="group" aria-label="Issuer view" hidden>
+            <button id="issuerHierarchy" aria-pressed="true">Hierarchy</button>
+            <button id="issuerCertificates" aria-pressed="false">Certificates</button>
+          </div>
+          <div class="switch" id="activityModes" role="group" aria-label="Activity range" hidden>
+            <button id="range24" title="Last 24 hours">24h</button>
+            <button id="range7" title="Last 7 days">7d</button>
+            <button id="range30" title="Last 30 days">30d</button>
+            <button id="range365" title="Last 365 days">1y</button>
+          </div>
+          <div class="switch" id="analysisSources" role="group" aria-label="Analytics source" hidden>
+            <button id="observed">Observed</button>
+            <button id="estimated">Estimated</button>
+            <button id="indexed">Indexed</button>
           </div>
           <div class="filters">
             <span class="findSelect" id="stateControl">
@@ -465,6 +516,11 @@
               <p>Use <code>#12</code> for an exact index, <code>00:AB:12</code> for a hex serial or <code>serial:dec:43794</code> for decimal.</p>
             </details>
             <details name="helpTopic">
+              <summary>Explore issuers</summary>
+              <p>Choose Issuers to browse submitted roots and intermediates. Expand an issuing CA to see indexed certificates. Entries without chain data appear under issuer names. Select a certificate to open its log entries. A shared issuer name alone cannot identify a signing key.</p>
+              <p>Enter a hostname in Issuers and choose Show chain. Select a certificate to remove a website from this tab. Log filters apply only to indexed entries.</p>
+            </details>
+            <details name="helpTopic">
               <summary>Review a certificate</summary>
               <p>In Locate results, open Certificate. History compares issuances for a DNS name. Policy explains which embedded timestamps count.</p>
               <p>Choose Evidence to save verified proofs. Reopen it in Locate → Certificate → Verify saved evidence.</p>
@@ -495,16 +551,45 @@
           </section>
         </div>
         <p id="notice" role="status"></p>
-        <div
-          id="analysisSources"
-          role="group"
-          aria-label="Analytics source"
-          hidden
-        >
-          <button id="observed">Observed</button>
-          <button id="estimated">Estimated</button>
-          <button id="indexed">Indexed</button>
-        </div>
+        <section id="issuerPanel" aria-label="Issuer explorer" hidden>
+          <div class="issuerToolbar">
+            <h2 id="issuerTitle">Issuer hierarchy</h2>
+            <div id="issuerExpansion" role="group" aria-label="Hierarchy controls">
+              <button id="issuerExpand" aria-controls="issuerOutline" disabled title="Expand all branches">
+                <svg class="glyph" width="15" height="15" aria-hidden="true"><use href="#glyph-expand-all" /></svg>
+                Expand All
+              </button>
+              <button id="issuerCollapse" aria-controls="issuerOutline" disabled title="Collapse all branches">
+                <svg class="glyph" width="15" height="15" aria-hidden="true"><use href="#glyph-collapse-all" /></svg>
+                Collapse All
+              </button>
+            </div>
+            <input id="issuerFilter" type="search" placeholder="Filter this list" aria-label="Filter issuers or DNS names" />
+          </div>
+          <div class="issuerSplit">
+            <div id="issuerBrowser">
+              <form id="issuerWebsiteForm" aria-labelledby="issuerWebsiteTitle">
+                <label id="issuerWebsiteTitle" for="issuerHost">Website TLS chain</label>
+                <div class="issuerHostRow">
+                  <input id="issuerHost" type="text" aria-describedby="issuerWebsiteHint" placeholder="example.com"
+                    autocomplete="off" autocapitalize="none" inputmode="url" spellcheck="false" maxlength="253" required>
+                  <button type="submit" id="submitIssuerSite">Show chain</button>
+                  <button type="button" id="cancelIssuerSite" hidden>Cancel</button>
+                </div>
+                <p id="issuerWebsiteHint">Fetch a website’s certificate chain. It stays in this tab until you remove it or reload.</p>
+                <div id="issuerChallenge"></div>
+                <p id="issuerProgress" role="status"></p>
+                <p id="issuerClearance" hidden><a href="/ct-api/browser-check" target="_blank" rel="noreferrer">Complete Cloudflare’s check ↗</a> and try again.</p>
+              </form>
+              <div id="issuerOutline" aria-label="Issuers and certificates"></div>
+            </div>
+            <section id="issuerInfo" aria-label="Selected issuer or certificate" tabindex="0"></section>
+          </div>
+          <div class="issuerFooter">
+            <span id="issuerStatus" role="status"></span>
+            <span id="issuerRange"></span>
+          </div>
+        </section>
         <section id="analyticsPanel" aria-label="Analytics" hidden></section>
         <div class="panes">
           <div id="rows"></div>

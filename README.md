@@ -36,11 +36,13 @@ A static site can host downloads and documentation. Running the app requires the
 
 ## Explore
 
-- **Expiry and Changes** show certificate expiry windows and the latest known log states. Switch from Usable to All states to include historical logs.
+- **CT Logs** offers Expiry and Changes. These views show certificate expiry windows and the latest known log states. Switch from Usable to All states to include historical logs.
 - **Search** looks through the directory and locally indexed entries. Try `issuer:"Let's Encrypt" type:precert`. A missing result may reflect incomplete coverage.
 - **Locate** takes a website hostname, PEM chain, DER certificate or leaf hash and checks inclusion against supported logs. An inclusion proof does not establish certificate trust.
 - In Locate results, **Certificate → History** compares indexed entries and recent lookups for an exact DNS name. **Policy** explains Chrome and Apple’s embedded SCT checks.
 - **Certificate → Evidence** saves the verified positions from Locate. Run `./ct-explorer -verify-evidence ct-evidence.json` for offline verification with bundled log keys.
+- **Activity** compares observed log growth over 24 hours, 7 days, 30 days or a year.
+- **Issuers** shows submitted CA chains by default and groups entries without chain data by issuer name. Explore verified website chains from this tab alongside the index, or open a specific log entry.
 - **Analytics** separates observed tree sizes, sampling estimates and indexed entries.
 
 See the [user guide](docs/guide.md) for export instructions, search syntax, data sources, privacy and verification limits.

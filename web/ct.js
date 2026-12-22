@@ -71,6 +71,7 @@ let data = ctSnapshot,
   events = false,
   activityView = false,
   analyzing = false,
+  issuerMode = false,
   chosen = location.hash.slice(1),
   refreshed = false;
 const bundled = new Map(logs.map((l) => [l.raw.name, l.raw.log_id]));
@@ -110,7 +111,7 @@ function render() {
   $("operators").innerHTML = operators
     .map(
       (name, i) =>
-        `<button aria-pressed="${op === name}" data-index="${i}">${symbol(!name)}${esc(name || "All Logs")}<small>${filtered.filter((l) => !name || l.op === name).length}</small></button>`,
+        `<button aria-pressed="${op === name}" data-index="${i}">${symbol(!name)}${esc(name || "All operators")}<small>${filtered.filter((l) => !name || l.op === name).length}</small></button>`,
     )
     .join("");
   $("operators").onclick = (e) => {
@@ -125,16 +126,29 @@ function render() {
   $("count").textContent =
     visible.length + (visible.length === 1 ? " log" : " logs");
   $("explorer").setAttribute("data-analytics", String(analyzing));
-  $("analytics").setAttribute("aria-pressed", analyzing);
-  $("analyticsPanel").hidden = !analyzing;
-  $("analysisSources").hidden = !analyzing;
+  const issuers = analyzing && issuerMode;
+  const section = issuers ? "issuers" : analyzing ? "analytics" : activityView ? "activity" : "ctLogs";
+  $("sectionChoice").value = section;
+  for (const id of ["ctLogs", "issuers", "activity", "analytics"])
+    $(id).setAttribute("aria-pressed", section === id);
+  $("logModes").hidden = section !== "ctLogs";
+  $("issuerModes").hidden = !issuers;
+  $("activityModes").hidden = section !== "activity";
+  $("issuerPanel").hidden = !issuers;
+  $("analyticsPanel").hidden = $("analysisSources").hidden = section !== "analytics";
   $("activityTip").hidePopover?.();
-  $("activity").setAttribute("aria-pressed", activityView && !analyzing);
   $("windows").setAttribute("aria-pressed", !activityView && !events && !analyzing);
   $("rows").setAttribute("data-view", activityView ? "activity" : events ? "changes" : "expiry");
   $("events").setAttribute("aria-pressed", events && !analyzing);
   $("helpTitle").textContent = analyzing ? "Analytics" : activityView ? "Log activity"
     : events ? "Latest state changes" : "Expiry windows";
+  if (issuers) {
+    analyticsView.close();
+    $("helpTitle").textContent = "Issuer hierarchy";
+    $("viewHint").textContent = "Expand a CA to see its indexed issuances. Submitted chains reflect the filtered logs and do not establish browser trust. TLS paths are verified by Locate for website lookups in this tab and are independent of log filters.";
+    return issuerView.open(visible);
+  }
+  issuerView.close();
   if (analyzing) {
     $("viewHint").textContent =
       "Observed uses reported tree sizes. Estimated samples random positions in measured logs. Indexed covers saved entries in this browser. One certificate may appear in several logs.";
@@ -686,10 +700,14 @@ for (const id of ["query", "state", "kind"])
     familyScope = "";
     render();
   };
+$("sectionChoice").onchange = () => $($("sectionChoice").value).click();
+let lastLogMode = "windows";
+$("ctLogs").onclick = () => $(lastLogMode).click();
 for (const id of ["events", "windows", "activity"]) {
   $(id).onclick = () => {
     familyScope = "";
     analyzing = false;
+    if (id !== "activity") lastLogMode = id;
     activityView = id === "activity";
     events = id === "events";
     render();
@@ -698,11 +716,14 @@ for (const id of ["events", "windows", "activity"]) {
     } catch {}
   };
 }
-$("analytics").onclick = () => {
-  familyScope = "";
-  analyzing = true;
-  return render();
-};
+for (const id of ["analytics", "issuers"]) {
+  $(id).onclick = () => {
+    familyScope = "";
+    analyzing = true;
+    issuerMode = id === "issuers";
+    return render();
+  };
+}
 $("refresh").onclick = async () => {
   $("refresh").disabled = true;
   $("notice").textContent = "Checking Chrome’s published directory…";

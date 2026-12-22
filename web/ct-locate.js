@@ -71,6 +71,7 @@
     status.textContent = "";
     results.innerHTML = "";
     $("websiteChain").innerHTML = "";
+    $("websiteChain").onclick = null;
     sightings = [];
     timeline?.abort();
     timeline = null;
@@ -478,7 +479,7 @@
     return btoa(binary);
   }
   let widgetScript;
-  async function websiteToken(signal, trace) {
+  async function websiteToken(signal, trace, challenge) {
     const { sitekey } = await lookupJSON("Browser check settings", "/ct-api/website-config", { signal }, trace);
     signal.throwIfAborted();
     const url = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
@@ -486,7 +487,7 @@
       await trace.measure("Load Turnstile", "GET " + url, () => loadWidget(url));
     else await widgetScript;
     signal.throwIfAborted();
-    return trace.measure("Browser check", "Turnstile widget · Includes interaction time", () => verifyWidget(sitekey, signal));
+    return trace.measure("Browser check", "Turnstile widget · Includes interaction time", () => verifyWidget(sitekey, signal, challenge));
   }
   function loadWidget(url) {
     widgetScript = new Promise((resolve, reject) => {
@@ -501,13 +502,13 @@
     });
     return widgetScript;
   }
-  async function verifyWidget(sitekey, signal) {
+  async function verifyWidget(sitekey, signal, challenge) {
     let widget;
     try {
       return await new Promise((resolve, reject) => {
         const fail = () => reject(Error("Browser check expired or failed. Try again."));
         signal.addEventListener("abort", fail, { once: true });
-        widget = turnstile.render($("websiteChallenge"), {
+        widget = turnstile.render(challenge, {
           sitekey, action: "website", size: "flexible", callback: resolve,
           "error-callback": fail, "expired-callback": fail, "timeout-callback": fail,
         });
@@ -516,22 +517,23 @@
       if (widget !== undefined) turnstile.remove(widget);
     }
   }
-  async function websiteChain(signal, trace) {
-    const host = $("websiteName").value.trim().toLowerCase();
+  async function websiteChain(signal, trace, input = $("websiteName"), progress = status, challenge = $("websiteChallenge")) {
+    const host = input.value.trim().toLowerCase();
     if (!/^[a-z0-9-]+(?:[.][a-z0-9-]+)+$/.test(host) || /[.]\d+$/.test(host))
       throw Error("Enter a hostname like example.com, without a URL, port or path.");
     const headers = { "Content-Type": "application/json" };
     if (hosted) {
-      status.textContent = "Completing browser check…";
-      headers["X-Website-Token"] = await websiteToken(signal, trace);
+      progress.textContent = "Completing browser check…";
+      headers["X-Website-Token"] = await websiteToken(signal, trace, challenge);
     }
     signal.throwIfAborted();
-    status.textContent = "Retrieving the certificate chain from " + host + "…";
+    progress.textContent = "Retrieving the certificate chain from " + host + "…";
     return lookupJSON("Certificate chain", "/ct-api/website", {
       method: "POST", headers, body: JSON.stringify({ Host: host }),
       signal, cache: "no-store", referrerPolicy: "same-origin",
     }, trace);
   }
+  issuerView.bindWebsite(websiteChain);
   const drawer = $("certificateDrawer");
   const inspect = $("inspectCertificate");
   const picker = $("chainCertificate");
@@ -553,10 +555,6 @@
     target.closest("label")?.scrollIntoView({ block: "nearest" });
   };
 
-  function certificateLabel(cert) {
-    return cert.Subject.CommonName || cert.DNS?.[0] || cert.Subject.Organization?.[0] ||
-      cert.Subject.DistinguishedName || "Unnamed certificate";
-  }
   function setCertificates(items, source) {
     certificates = items || [];
     certificateSource = source;
@@ -575,7 +573,7 @@
         <input type="radio" name="chainMember" value="${i}" ${i ? "" : "checked"}>
         <svg class="glyph" width="19" height="19" aria-hidden="true"><use href="#glyph-cert" /></svg>
         <span title="${name}">${name}</span>
-        ${cert.trustAnchor ? "<small>Trusted root</small>" : ""}
+        ${cert.trustAnchor ? (cert.Root ? "<small>Root</small>" : "<small>Parent CA</small>") : ""}
       </label>`;
     }).reverse().join("");
     for (const row of picker.children) {
@@ -591,50 +589,11 @@
   function drawCertificate(index) {
     const cert = certificates[index];
     if (!cert) return;
-    const field = (label, value, mono = false) => {
-      const text = Array.isArray(value) ? value.join(", ") : value;
-      if (!text) return "";
-      return `<dt>${label}</dt><dd${mono ? ' class="monoValue"' : ""}>${esc(text)}</dd>`;
-    };
-    const group = (title, body) => body
-      ? `<details><summary>${title}</summary><dl>${body}</dl></details>` : "";
-    const identity = name => field("Common name", name.CommonName) +
-      field("Organization", name.Organization) + field("Unit", name.Unit) +
-      field("Locality", name.Locality) + field("Region", name.Province) +
-      field("Country", name.Country) + field("Full name", name.DistinguishedName);
-    const names = [["DNS", cert.DNS], ["IP", cert.IP], ["Email", cert.Email], ["URI", cert.URI]]
-      .flatMap(([label, values]) => (values || []).map(value => field(label, value)));
-    const stamp = value => date(value) + " · " + new Date(value).toISOString().slice(11, 19) + " UTC";
-    const validity = Date.now() < Date.parse(cert.From) ? "Not yet valid"
-      : Date.now() > Date.parse(cert.Until) ? "Expired" : "Within validity period";
-    const issuerName = cert.Issuer.CommonName || cert.Issuer.DistinguishedName;
-    const kind = cert.trustAnchor ? "Server trust anchor" : cert.IsCA ? "CA certificate" : index ? "Additional certificate" : "Leaf certificate";
-    const origin = certificateSource === "Precertificate" ? "Supplementary precertificate"
-      : certificateSource === "Certificate" ? "Logged certificate"
-      : certificateSource === "website" ? kind + " · TLS chain" : kind + " · Supplied";
-    $("certificateFields").innerHTML = `
-      <div class="certificateName">
-        <svg class="glyph" width="34" height="34" aria-hidden="true"><use href="#glyph-cert" /></svg>
-        <div><strong>${esc(certificateLabel(cert))}</strong><p>${origin}</p></div>
-      </div>
-      <dl class="certOverview">
-        ${field("Issued by", issuerName)}
-        ${field("Valid from", stamp(cert.From))}
-        ${field("Valid until", stamp(cert.Until))}
-        ${field("Date status", validity)}
-        ${field("Serial (hex)", cert.Serial, true)}
-      </dl>
-      ${group("Subject", identity(cert.Subject))}
-      ${group("Issuer", identity(cert.Issuer))}
-      ${group("Alternative names · " + names.length, names.join(""))}
-      ${group("Key and signature", field("Version", "X.509 v" + cert.Version) +
-        field("Public key", cert.PublicKey) + field("Signature", cert.Signature))}
-      ${group("SHA-256 fingerprints", field("Certificate", cert.Fingerprint, true) +
-        field("Public key (SPKI)", cert.PublicKeyHash, true))}
-      ${certificateSource === "Precertificate" ? "<p>Inclusion covers the logged leaf. These fields come from the supplementary precertificate.</p>" : ""}`;
+    $("certificateFields").innerHTML = certificateMarkup(cert, certificateSource, index);
     $("certificateBody").scrollTop = 0;
   }
   function showChain(site) {
+    const chain = issuerView.remember(site);
     inspect.hidden = false;
     const when = new Date(site.Retrieved).toLocaleString();
     const fallback = site.Certificates?.length ? "" :
@@ -642,7 +601,15 @@
     $("websiteChain").innerHTML = `<p>Verified TLS chain · ${esc(site.Host)}<br>Retrieved ${esc(when)}</p>
       ${fallback}
       <a download="${esc(site.Host)}.pem" href="data:application/x-pem-file;base64,${esc(site.Certificate)}">Save PEM chain</a>
-      <small>Excludes the trusted root</small>`;
+      <small>Excludes the trusted root</small>
+      ${chain ? '<button class="issuerLink" type="button" data-explore-chain>View in Issuers ' + ctGlyph("next", 14) + '</button>' : ""}`;
+    $("websiteChain").onclick = event => {
+      if (!event.target.closest("[data-explore-chain]")) return;
+      issuerView.remember(site);
+      dialog.close();
+      $("issuers").click();
+      ($("issuers").offsetWidth ? $("issuers") : $("sectionChoice")).focus();
+    };
   }
   async function payload() {
     if (mode === "hash") {
@@ -1071,7 +1038,7 @@ function lookupActivity(mode) {
 
 async function lookupJSON(title, path, options, activity) {
   async function read(row) {
-    const response = await ctFetch(path, options);
+    const response = await ctFetch(path, options, activity?.clearance);
     row.status = response.status ? "HTTP " + response.status : response.ok ? "Done" : "Failed";
     const check = response.headers?.get("X-CT-Turnstile");
     if (check) {
@@ -1128,4 +1095,53 @@ async function readLookupStream(response, update) {
   } finally {
     reader.releaseLock();
   }
+}
+
+function certificateLabel(cert) {
+  return cert.Subject.CommonName || cert.DNS?.[0] || cert.Subject.Organization?.[0] ||
+    cert.Subject.DistinguishedName || "Unnamed certificate";
+}
+
+function certificateMarkup(cert, certificateSource, index) {
+  const field = (label, value, mono = false) => {
+    const text = Array.isArray(value) ? value.join(", ") : value;
+    if (!text) return "";
+    return `<dt>${label}</dt><dd${mono ? ' class="monoValue"' : ""}>${esc(text)}</dd>`;
+  };
+  const group = (title, body) => body
+    ? `<details><summary>${title}</summary><dl>${body}</dl></details>` : "";
+  const identity = name => field("Common name", name.CommonName) +
+    field("Organization", name.Organization) + field("Unit", name.Unit) +
+    field("Locality", name.Locality) + field("Region", name.Province) +
+    field("Country", name.Country) + field("Full name", name.DistinguishedName);
+  const names = [["DNS", cert.DNS], ["IP", cert.IP], ["Email", cert.Email], ["URI", cert.URI]]
+    .flatMap(([label, values]) => (values || []).map(value => field(label, value)));
+  const stamp = value => date(value) + " · " + new Date(value).toISOString().slice(11, 19) + " UTC";
+  const validity = Date.now() < Date.parse(cert.From) ? "Not yet valid"
+    : Date.now() > Date.parse(cert.Until) ? "Expired" : "Within validity period";
+  const issuerName = cert.Issuer.CommonName || cert.Issuer.DistinguishedName;
+  const kind = cert.trustAnchor ? "Server trust anchor" : cert.IsCA ? "CA certificate" : index ? "Additional certificate" : "Leaf certificate";
+  const origin = certificateSource === "Precertificate" ? "Supplementary precertificate"
+    : certificateSource === "Certificate" ? "Logged certificate"
+    : certificateSource === "website" ? kind + " · TLS chain" : kind + " · Supplied";
+  return `
+    <div class="certificateName">
+      <svg class="glyph" width="34" height="34" aria-hidden="true"><use href="#glyph-cert" /></svg>
+      <div><strong>${esc(certificateLabel(cert))}</strong><p>${origin}</p></div>
+    </div>
+    <dl class="certOverview">
+      ${field("Issued by", issuerName)}
+      ${field("Valid from", stamp(cert.From))}
+      ${field("Valid until", stamp(cert.Until))}
+      ${field("Date status", validity)}
+      ${field("Serial (hex)", cert.Serial, true)}
+    </dl>
+    ${group("Subject", identity(cert.Subject))}
+    ${group("Issuer", identity(cert.Issuer))}
+    ${group("Alternative names · " + names.length, names.join(""))}
+    ${group("Key and signature", field("Version", "X.509 v" + cert.Version) +
+      field("Public key", cert.PublicKey) + field("Signature", cert.Signature))}
+    ${group("SHA-256 fingerprints", field("Certificate", cert.Fingerprint, true) +
+      field("Public key (SPKI)", cert.PublicKeyHash, true))}
+    ${certificateSource === "Precertificate" ? "<p>Inclusion covers the logged leaf. These fields come from the supplementary precertificate.</p>" : ""}`;
 }

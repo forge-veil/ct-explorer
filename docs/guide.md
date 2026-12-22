@@ -1,5 +1,9 @@
 # CT Explorer guide
 
+## Navigation
+
+Choose **CT Logs**, **Issuers**, **Activity** or **Analytics** in the sidebar. When the sidebar is collapsed or the window is narrow, use the section menu in the title bar. Operator, state and API filters stay in effect across sections. Locate and Search are always available in the title bar.
+
 ## Log directory
 
 **Entries** opens at the highest readable index and lists up to 32 entries per page, newest index first. Use the right arrow for older entries and the left arrow for newer ones. Refresh at the latest index to check for additions. Static CT browsing stops at the last complete 256-entry tile. Index order can differ from timestamp order.
@@ -28,7 +32,7 @@ The first visit opens a ten-step illustrated tour following an example.com certi
 
 ## Analytics
 
-Open **Analytics** beside Expiry and Changes. The explorer still opens on Expiry or the saved Changes view. All three analytics sources follow operator, state and API filters. A certificate may appear at multiple log positions.
+Choose **Analytics** under **Insights**. The explorer starts on the last saved log view or Activity. All three analytics sources follow operator, state and API filters. A certificate may appear at multiple log positions.
 
 - **Observed** combines reported tree sizes from startup, manual refreshes and directory final heads. Counts reflect each log’s latest available measurement. Signatures are unchecked in this view. Refresh sizes contacts bundled endpoints on demand. Failed requests preserve previous measurements. Filter the tree-size table by log, operator or API. Select a column heading to sort by name, size or change since the previous measurement. Expand a log for up to 24 saved observations in this browser. Growth rates normalize the change between the earliest and latest saved measurements over at least one minute.
 - **Estimated** makes up to 100 random reads on demand. Each eligible log position has equal probability on each draw, with replacement. Only measured, bundled logs and complete static tiles participate. The 95% Wilson intervals describe sampling uncertainty per category among responses. Missing logs and failed reads can introduce additional bias. Sampling stops on HTTP 429 or five consecutive failures. The latest sample stays in memory and is separate from the search index.
@@ -49,6 +53,16 @@ Hosted Website lookups send the hostname to [Cloudflare’s filtered DNS resolve
 For [RFC 6962](https://www.rfc-editor.org/rfc/rfc6962.html) embedded SCTs, the server reconstructs the precertificate leaf using the issuer key, then asks for a proof by hash. For [Static CT](https://c2sp.org/static-ct-api) it reads the embedded index and obtains data and proof tiles at a signed checkpoint. Lookup verifies SCT signatures when supplied, the tree head signature against the packaged log key, and inclusion of the retrieved leaf. Select **View proof** for the tree and sibling hashes. Results last in the tab until a new lookup or reload.
 
 A successful lookup establishes inclusion at that tree size. It does not establish that the log remains consistent, authenticate extra chain data, validate uploaded certificate trust, or find every other log submission. A missing proof can reflect merge delay, a retired endpoint or missing issuer information.
+
+### Issuer hierarchy
+
+Choose **Issuers → Hierarchy** to browse TLS paths and indexed issuers alongside a certificate inspector. Switch to **Certificates** to browse indexed issuances across issuers in descending order of validity start. Filter by issuer or DNS name, including alternative names. Expand an indexed issuer to see individual issuances, newest validity start first. Selecting an issuance lists its log positions. Choose a position to inspect the entry and its inclusion evidence.
+
+**Indexed certificate chains** shows the paths submitted to CT logs. Root and intermediate branches open by default. Each CA total includes direct issuances and all matching issuances under subordinate CAs, even in collapsed branches. The same issuance counts once per ancestor across logs and paths. Select a CA to compare the unique issuance count with its log entry count. The label beside a CA shows its public key algorithm and RSA size or EC curve when known. Filter the hierarchy by RSA, ECDSA or a curve name such as P-256. Use **Expand All** or **Collapse All** for both website and indexed chains. The footer shows the earliest and latest CT log timestamps in the selected logs, in UTC. Samples can have gaps. The text filter only narrows the list. Expand an issuing CA to see its certificates. A root label identifies a self-signed CA in a submitted chain. It does not indicate browser trust. Static logs supply only certificate fingerprints. When the filtered index contains the same certificate from an RFC 6962 log, its name appears automatically. An unnamed parent shows a shortened fingerprint. Select it to see the full SHA-256 value.
+
+**Indexed issuer names** groups entries without chain data, including older snapshots. Both sections use the selected operator, state and API filters. Counts cover the local index only. Equal issuer distinguished names can refer to different keys. Grouping uses the issuance hash when available, then the certificate fingerprint, then the log and index. Entries without an issuer are counted separately. Supplementary precertificate metadata is unverified.
+
+**TLS chains** shows up to 64 recent website paths verified by the lookup server in this tab. Enter a hostname under **Website TLS chain** and choose **Show chain**. Use the red minus button beside a hostname or in the inspector to forget that website’s paths in this tab. Other websites and indexed log entries are unaffected. This leaves your Locate results intact and skips CT inclusion checks. For a full lookup use **Locate → Website**, then **Certificate → Details → View in Issuers**. The hierarchy labels a self-signed CA at the top of a path **Root**. Other anchors appear as **Parent CA**. Select the certificate to see its role as the lookup server’s trust anchor. Select a root, intermediate or leaf to inspect its certificate and associated websites. Nodes merge only for identical certificate fingerprints under the same parent. These observations are independent of CT log filters and describe trust at lookup time. Reloading or clearing the index removes them.
 
 ### Issuance history
 
@@ -91,7 +105,7 @@ Automatic indexing and ordinary browsing use HTTPS observations without checking
 
 ## Browse log entries
 
-The entry index stays visible in both Expiry and Changes. Opening the explorer or choosing a different log automatically requests a page of up to 32 records. Switching views preserves the same log, index and loaded records. Use the refresh arrow beside Entry index to reload the page. Logs may return fewer entries than requested. Numbered rows without details are index shortcuts. For one record, type a zero-based index. The inspector updates after a brief pause, or immediately on Enter. Use the inspector arrows to move one entry at a time and the Entry index arrows to change pages. RFC 6962 logs serve individual records. Static CT logs serve groups of 256 entries and this explorer only requests completed tiles. The operator sees the requested index or tile. Some older logs no longer respond. Responses over 8 MiB are rejected.
+The entry index stays visible in Expiry, Changes and Activity. Opening the explorer or choosing a different log automatically requests a page of up to 32 records. Switching views preserves the same log, index and loaded records. Use the refresh arrow beside Entry index to reload the page. Logs may return fewer entries than requested. Numbered rows without details are index shortcuts. For one record, type a zero-based index. The inspector updates after a brief pause, or immediately on Enter. Use the inspector arrows to move one entry at a time and the Entry index arrows to change pages. RFC 6962 logs serve individual records. Static CT logs serve groups of 256 entries and this explorer only requests completed tiles. The operator sees the requested index or tile. Some older logs no longer respond. Responses over 8 MiB are rejected.
 
 To inspect a saved response, select the matching log and starting index. In **Import and request details**, choose **Open file** and select a JSON response or a binary data tile up to 8 MiB. The browser sends the file to the CT Explorer server for in-memory decoding. On ct-explorer.app this uploads it to Cloudflare. Only choose public CT data. The decoder does not forward the file to a log or save it in the search index. The log and starting index for imported responses are supplied by the user and are not authenticated. Up to 32 entries per file selection are decoded. Paging beyond imported records may contact the selected log.
 

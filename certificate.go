@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -31,6 +32,7 @@ type certificateInfo struct {
 	Signature, PublicKey               string
 	DNS, IP, Email, URI                []string
 	IsCA                               bool
+	Root                               bool `json:",omitempty"`
 	Version                            int
 }
 
@@ -48,20 +50,29 @@ func otherNames(cert *x509.Certificate) []string {
 	return out
 }
 
+func isRootCA(cert *x509.Certificate) bool {
+	return cert.IsCA && bytes.Equal(cert.RawSubject, cert.RawIssuer) && cert.CheckSignatureFrom(cert) == nil
+}
+
+func describePublicKey(cert *x509.Certificate) string {
+	name := cert.PublicKeyAlgorithm.String()
+	switch key := cert.PublicKey.(type) {
+	case *ecdsa.PublicKey:
+		name += " · " + key.Curve.Params().Name
+	case *rsa.PublicKey:
+		name += fmt.Sprintf(" · %d bits", key.N.BitLen())
+	}
+	return name
+}
+
 func describeCertificate(cert *x509.Certificate) certificateInfo {
 	info := certificateInfo{
 		Subject: describeName(cert.Subject), Issuer: describeName(cert.Issuer),
 		Serial: cert.SerialNumber.Text(16), Fingerprint: fmt.Sprintf("%x", sha256.Sum256(cert.Raw)),
 		PublicKeyHash: fmt.Sprintf("%x", sha256.Sum256(cert.RawSubjectPublicKeyInfo)),
 		From:          cert.NotBefore.UTC(), Until: cert.NotAfter.UTC(),
-		Signature: cert.SignatureAlgorithm.String(), PublicKey: cert.PublicKeyAlgorithm.String(),
+		Signature: cert.SignatureAlgorithm.String(), PublicKey: describePublicKey(cert),
 		DNS: cert.DNSNames, Email: cert.EmailAddresses, IsCA: cert.IsCA, Version: cert.Version,
-	}
-	switch key := cert.PublicKey.(type) {
-	case *ecdsa.PublicKey:
-		info.PublicKey += " · " + key.Curve.Params().Name
-	case *rsa.PublicKey:
-		info.PublicKey += fmt.Sprintf(" · %d bits", key.N.BitLen())
 	}
 	for _, ip := range cert.IPAddresses {
 		info.IP = append(info.IP, ip.String())

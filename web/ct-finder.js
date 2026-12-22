@@ -378,6 +378,7 @@ $("visit").onclick = () => menu.hidePopover();
 try {
   const view = localStorage.getItem("ct.view");
   events = view === "events";
+  if (events) lastLogMode = "events";
   activityView = view === "activity";
 } catch {}
 // Set up both panes only after their handlers and restored view are ready.

@@ -133,6 +133,10 @@ async function verify() {
   elements.lookupClearance = { hidden: true };
   await assert.rejects(request(), VerificationRequired);
   assert.equal(elements.lookupClearance.hidden, false);
+  elements.locate.open = false;
+  elements.issuerClearance = { hidden: true };
+  await assert.rejects(ctFetch("/ct-api/website-config", {}, elements.issuerClearance), VerificationRequired);
+  assert.equal(elements.issuerClearance.hidden, false);
   assert.equal(prompts, 3);
   assert.equal(elements.verifyBrowser.open, false);
   assert.equal(reloads, 0);

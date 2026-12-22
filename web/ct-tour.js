@@ -45,14 +45,14 @@ function tourIllustration(scene, dark, operator = "") {
         rect(233, 135, 72, 7, 3, line);
       break;
     case "logs": {
-      const name = operator || "All Logs";
-      const short = name.length > 12 ? name.slice(0, 11) + "…" : name;
+      const name = operator || "All operators";
+      const short = operator && name.length > 12 ? name.slice(0, 11) + "…" : name;
       art =
         title("Log directory") +
         rect(37, 53, 126, 123, 8, bar) +
-        text(48, 73, "Operators") +
+        label(48, 73, "Filter by operator", 11, 600, muted) +
         (operator
-          ? label(51, 95, "All Logs", 13, 500, muted)
+          ? label(51, 95, "All operators", 13, 500, muted)
           : rect(51, 119, 68, 7, 3, line)) +
         focus(43, operator ? 104 : 80, 112, 29) +
         label(51, operator ? 123 : 99, esc(short), 13, 580, accent) +
@@ -270,14 +270,14 @@ function tourSpotlight(dialog) {
   const selectors = {
     welcome: ["header h1", "header"],
     logs: ['#operators [aria-pressed="true"]', "#sidebar"],
-    views: ["#windows, #activity, #events"],
+    views: ["#logModes", "#ctLogs", "#sectionPicker"],
     entry: ["#indices"],
     tree: ['#entry [data-tab="Tree"]', "#browse .entryTitle", "#detail"],
     search: ["#query"],
     locate: ["#openLocate"],
     sightings: ["#openLocate"],
     chain: ["#openLocate"],
-    analytics: ["#analytics"],
+    analytics: ["#analytics", "#sectionPicker"],
   };
   let scene, observer, resize, frame, saved;
   function position() {
@@ -342,7 +342,7 @@ function tourSpotlight(dialog) {
     const scroll = [
       document.scrollingElement,
       ...app.querySelectorAll(
-        "#sidebar,#rows,#detail,#indices,#numbers,#analyticsPanel",
+        "#sidebar,#rows,#detail,#indices,#numbers,#analyticsPanel,#issuerOutline,#issuerInfo",
       ),
     ];
     saved = {
@@ -363,7 +363,7 @@ function tourSpotlight(dialog) {
   }
   function move(id) {
     scene = id;
-    app.classList.toggle("hide-side", saved.side && scene !== "logs");
+    app.classList.toggle("hide-side", saved.side && !["logs", "views", "analytics"].includes(scene));
     app.classList.toggle("hide-info", saved.info && scene !== "tree");
     app.toggleAttribute("data-tour-log", scene === "tree" || scene === "entry");
     card.scrollTop = 0;
@@ -415,7 +415,7 @@ function tourSpotlight(dialog) {
       "Log views",
       "Which log fits our certificate?",
       "Our certificate expires in March 2027. Maple’s first log covers January through June, so its expiry window fits.",
-      "Use Expiry to compare windows, Activity to see how fast logs grow and Changes to check the latest state change.",
+      "Choose CT Logs for Expiry and Changes. Open Activity to see growth, or Issuers to browse certificate chains.",
     ],
     [
       "entry",
@@ -457,7 +457,7 @@ function tourSpotlight(dialog) {
       "Certificate chain",
       "Who signed the certificate?",
       "From Sightings, open Certificate → Details. The website’s leaf sits below its issuer. The trusted root at the top comes from the lookup server’s trust store.",
-      "Select a row to inspect its names, dates and public key. This chain shows who signed what. The Merkle tree shows what was logged.",
+      "Select any certificate to inspect it. Choose View in Issuers to compare verified paths from this tab with chains submitted to CT logs.",
     ],
     [
       "analytics",

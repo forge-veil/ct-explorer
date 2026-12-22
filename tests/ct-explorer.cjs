@@ -3,6 +3,12 @@ const vm = require("node:vm"),
   fs = require("node:fs"),
   assert = require("node:assert/strict");
 const markup = fs.readFileSync("web/index.html", "utf8");
+const sidebar = markup.match(/<nav id="sidebar"[\s\S]*?<\/nav>/)[0];
+for (const section of ["ctLogs", "issuers", "activity", "analytics"]) {
+  assert.ok(sidebar.includes('id="' + section + '"'));
+  assert.equal(markup.split('id="' + section + '"').length, 2);
+  assert.ok(markup.includes('<option value="' + section + '"'));
+}
 const toolbar = markup.match(/<header>[\s\S]*?<\/header>/)[0];
 for (const name of ["query", "openLocate"]) {
   assert.ok(toolbar.includes('id="' + name + '"'));
@@ -104,6 +110,7 @@ for (const f of [
   "ct",
   "ct-measures",
   "ct-analytics",
+  "ct-issuers",
   "ct-finder",
   "ct-search",
   "ct-export",
@@ -131,6 +138,11 @@ vm.runInContext("(" + run.toString() + ")()", ctx).then(() =>
 async function run() {
   assert.equal($("state").value, "usable");
   assert.equal($("analyticsPanel").hidden, true);
+  assert.equal($("sectionChoice").value, "ctLogs");
+  assert.equal($("logModes").hidden, false);
+  assert.equal($("activityModes").hidden, true);
+  assert.equal($("issuerModes").hidden, true);
+  assert.equal($("analysisSources").hidden, true);
   assert.equal($("count").textContent, "60 logs");
   assert.equal(selectedLog.state, "usable");
   assert.equal($("rows")["data-single-state"], "true");
@@ -214,6 +226,10 @@ async function run() {
   assert.equal(early, 4);
   assert.match(rejectionContext({ state: "rejected" }), /too few dates/);
   $("events").onclick();
+  $("activity").click();
+  $("ctLogs").click();
+  assert.equal($("events")["aria-pressed"], true);
+  assert.equal($("activityModes").hidden, true);
   $("query").value = "state:read-only xenon operator:google api:rfc6962";
   render();
   assert.equal($("count").textContent, "2 logs");
@@ -670,7 +686,10 @@ async function run() {
   $("rows").querySelectorAll = (selector) =>
     selector === ".row[data-log]" ? [activityRow] : [];
   $("activity").click();
-  assert.match($("rows").innerHTML, /Last 24h/);
+  assert.equal($("activityModes").hidden, false);
+  assert.equal($("logModes").hidden, true);
+  assert.equal($("range24")["aria-pressed"], "true");
+  assert.match($("rows").innerHTML, /Added/);
   assert.match(activityCell.innerHTML, /[+]4 ·/);
   assert.match(activityRow["aria-label"], /2 of 24 hours observed/);
   ctMeasures.setHeadHistory(Array.from({ length: 25 }, (_, i) => runAt(24 - i, i)));
@@ -687,7 +706,10 @@ async function run() {
   assert.match(activityCell.innerHTML, /Check failed/);
   const originalAxis = $("rows").querySelector;
   $("rows").querySelector = () => ({});
-  const changePeriod = value => $("rows").change({ target: { id: "activityRange", value } });
+  const changePeriod = value => {
+    $("range" + value).click();
+    assert.equal($("range" + value)["aria-pressed"], "true");
+  };
   changePeriod("7");
   assert.match(activityRow["aria-label"], /7 of 7 days observed/);
   changePeriod("30");
@@ -848,8 +870,87 @@ async function run() {
     assert.equal(rows.length, 1);
     assert.ok(!("DER" in rows[0]) && !("Leaf" in rows[0]));
   }
+  const flatIssuers = new Map(), submitted = new Map();
+  addIssuerRows(flatIssuers, ["rootA", "rootB"].map((Fingerprint, Index) => ({
+    ...sample, Index, IssuerPath: [{ Fingerprint: "ca" }, { Fingerprint }],
+  })), submitted);
+  assert.equal(flatIssuers.get(sample.Issuer).leaves.size, 1);
+  assert.deepEqual(resolveIssuerPaths(submitted).map(path => [path.chain[0].Fingerprint, path.count]),
+    [["rootA", 1], ["rootB", 1]]);
+  const rollupPaths = new Map();
+  const chainRow = (id, log, ...path) => ({ ...sample, log, IssuanceHash: id,
+    IssuerPath: path.map(Fingerprint => ({ Fingerprint })) });
+  addIssuerRows(new Map(), [
+    chainRow("one", "logA", "ica1", "parent", "root"),
+    chainRow("one", "logB", "ica1", "parent", "root"),
+    chainRow("one", "logC", "ica2", "parent", "root"),
+    chainRow("two", "logB", "ica2", "parent", "root"),
+    chainRow("three", "logA", "root"),
+  ], rollupPaths);
+  const pathsForTotals = resolveIssuerPaths(rollupPaths);
+  const totals = indexedIssuerTree(pathsForTotals, () => true);
+  const rootTotals = totals.parents.get("ct/root");
+  assert.equal(rootTotals.total, 3);
+  assert.equal(rootTotals.direct.length, 1);
+  assert.equal(rootTotals.entries, 5);
+  assert.equal(rootTotals.logs.get("logA"), 2);
+  assert.equal(rootTotals.children.get("ct/root/parent").total, 2);
+  const filteredTotals = indexedIssuerTree(pathsForTotals, () => false, leaf => leaf.id === "one");
+  assert.equal(filteredTotals.parents.get("ct/root").total, 1);
+  assert.equal(filteredTotals.parents.get("ct/root").entries, 3);
+  const refs = [{ Fingerprint: "intermediate" }, { Fingerprint: "root" }];
+  await ctIndex.save(selectedLog, [{ ...sample, Timestamp: "2026-05-02T23:00:01Z", IssuerPath: refs }]);
+  await ctIndex.save(other, [{ ...sample, Names: ["other.test"], Timestamp: "2026-05-03T04:00:04Z", IssuerPath: [
+    { ...refs[0], Name: "<Google>", PublicKey: "ECDSA · P-256" }, { ...refs[1], Name: "Test root", Root: true, PublicKey: "RSA · 4096 bits" },
+  ] }]);
+  $("sectionChoice").value = "issuers";
+  await $("sectionChoice").onchange();
+  assert.equal($("issuerModes").hidden, false);
+  assert.equal($("analysisSources").hidden, true);
+  assert.equal($("issuerPanel").hidden, false);
+  assert.match($("issuerOutline").innerHTML, /Test root[\s\S]*Root[\s\S]*&lt;Google&gt;[\s\S]*Intermediate/);
+  assert.match($("issuerOutline").innerHTML, /Test root[\s\S]*>RSA 4096<[^]*&lt;Google&gt;[^]*>ECDSA P-256</);
+  assert.match($("issuerOutline").innerHTML, /Root<span class="issuerTotal" aria-label="1 issuance">1<[^]*Intermediate<span class="issuerTotal" aria-label="1 issuance">1</);
+  assert.match($("issuerInfo").innerHTML, /Issuances<\/dt><dd>1<[^]*Entries<\/dt><dd>2</);
+  assert.match($("issuerInfo").innerHTML, /RSA · 4096 bits/);
+  assert.match($("issuerInfo").innerHTML, /Submitted chain/);
+  assert.match($("issuerRange").textContent, /2 May 2026.*23:00:01.*3 May 2026.*04:00:04 UTC/);
+  $("issuerCollapse").click();
+  assert.equal($("issuerCollapse").disabled, true);
+  assert.doesNotMatch($("issuerOutline").innerHTML, /Intermediate/);
+  assert.match($("issuerOutline").innerHTML, /Root<span class="issuerTotal" aria-label="1 issuance">1</);
+  $("issuerExpand").click();
+  assert.match($("issuerOutline").innerHTML, /Intermediate[\s\S]*scope.test/);
+  assert.equal($("issuerExpand").disabled, true);
+  $("issuerCertificates").click();
+  assert.match($("issuerOutline").innerHTML, /Newest validity start first/);
+  assert.match($("issuerOutline").innerHTML, /scope.test/);
+  assert.match($("issuerInfo").innerHTML, /2 indexed positions/);
+  assert.equal($("issuerExpansion").hidden, true);
+  assert.equal($("issuerWebsiteForm").hidden, true);
+  $("issuerHierarchy").click();
+  assert.equal($("issuerWebsiteForm").hidden, false);
+  assert.equal($("analyticsPanel").hidden, true);
+  assert.match($("issuerOutline").innerHTML, /&lt;Google&gt;/);
+  assert.match($("issuerOutline").innerHTML, /1 issuance/);
+  assert.match($("issuerStatus").textContent, /2 indexed entries/);
+  $("issuerFilter").value = "ecdsa p-256";
+  $("issuerFilter").oninput();
+  assert.match($("issuerOutline").innerHTML, /&lt;Google&gt;/);
+  $("issuerFilter").value = "alternate.example";
+  $("issuerFilter").oninput();
+  assert.match($("issuerOutline").innerHTML, /scope.test/);
+  const leafAction = $("issuerOutline").innerHTML.split('title="scope.test"')[0].split('data-issuer-action="').at(-1).split('"')[0];
+  $("issuerPanel").onclick({target:{closest: () => ({dataset:{issuerAction: leafAction}})}});
+  assert.match($("issuerInfo").innerHTML, /2 indexed positions/);
+  assert.doesNotMatch($("issuerInfo").innerHTML, /private/);
+  $("issuerFilter").value = "";
+  $("issuerFilter").oninput();
+  await ctIndex.save(selectedLog, [sample]);
+  await ctIndex.save(other, [{ ...sample, Names: ["other.test"] }]);
   const panel = $("analyticsPanel");
   await $("analytics").click();
+  assert.equal($("issuerPanel").hidden, true);
   assert.equal(panel.hidden, false);
   assert.match(panel.innerHTML, /Logs by operator/);
   assert.match(panel.innerHTML, /Indexed entries<\/small><strong>2</);
@@ -1226,7 +1327,9 @@ async function run() {
   const pemChain = btoa("-----BEGIN CERTIFICATE-----");
   const websiteCalls = [];
   const member = CommonName => ({
-    Subject: { CommonName }, Issuer: { CommonName: "issuer" },
+    Root: CommonName === "Local root",
+    PublicKey: CommonName === "Local root" ? "RSA · 2048 bits" : "ECDSA · P-384",
+    Subject: { CommonName }, Issuer: { CommonName: "issuer" }, Fingerprint: CommonName, IsCA: CommonName !== "example.com",
     From: "2025-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z",
   });
   fetch = async (path, options) => {
@@ -1249,12 +1352,84 @@ async function run() {
   $("websiteName").value = "Example.com";
   await $("runLocate").click();
   assert.deepEqual(websiteCalls, ["/ct-api/website", "/ct-api/locate"]);
-  assert.match($("chainCertificate").innerHTML, /Local root[\s\S]*Trusted root[\s\S]*issuer[\s\S]*example.com/);
+  assert.match($("chainCertificate").innerHTML, /Local root[\s\S]*>Root<[\s\S]*issuer[\s\S]*example.com/);
   assert.match($("certificateFields").innerHTML, /Leaf certificate/);
   $("chainCertificate").onchange({target: { value: "2", closest: () => null }});
   assert.match($("certificateFields").innerHTML, /Local root[\s\S]*Server trust anchor/);
   assert.ok($("websiteChain").innerHTML.includes(pemChain));
   assert.match($("websiteChain").innerHTML, /Save PEM chain/);
+  assert.match($("websiteChain").innerHTML, /View in Issuers/);
+  await $("issuers").click();
+  assert.match($("issuerOutline").innerHTML, /Local root[\s\S]*>RSA 2048<[^]*>Root<[^]*>ECDSA P-384<[^]*Intermediate[\s\S]*example.com/);
+  assert.match($("issuerOutline").innerHTML, /Remove example\.com from this tab[^>]*><svg[^>]*><use href="#glyph-minus-circle"\/><\/svg><\/button><small>Leaf<\/small>/);
+  assert.match($("issuerInfo").innerHTML, /Remove example\.com from this tab[\s\S]*Leaf certificate/);
+  assert.doesNotMatch($("issuerInfo").innerHTML, /BEGIN CERTIFICATE/);
+  const chainRoot = member("Local root");
+  const alternate = issuerPaths([
+    { path: [chainRoot, member("issuer"), member("example.com")] },
+    { path: [chainRoot, { ...member("issuer"), Fingerprint: "other-key" }, member("second.test")] },
+  ]);
+  assert.equal(alternate.size, 1);
+  assert.equal(alternate.get("Local root").children.size, 2);
+  issuerView.clear();
+  await $("issuers").click();
+  assert.doesNotMatch($("issuerOutline").innerHTML, /Local root/);
+  const submitIssuer = () => $("issuerWebsiteForm").onsubmit({ preventDefault() {} });
+  const previousLookup = $("websiteChain").innerHTML;
+  const previousFetch = fetch;
+  $("issuerFilter").value = "saved-filter";
+  $("issuerFilter").oninput();
+  assert.equal($("issuerWebsiteForm").hidden, false);
+  $("issuerHost").value = "https://invalid.example/path";
+  await submitIssuer();
+  assert.match($("issuerProgress").textContent, /hostname/);
+  assert.equal($("issuerWebsiteForm").hidden, false);
+  let complete;
+  fetch = () => new Promise(resolve => { complete = resolve; });
+  $("issuerHost").value = "cancelled.test";
+  const cancelledSite = submitIssuer();
+  $("cancelIssuerSite").click();
+  complete(Response.json({ Host: "cancelled.test", Certificates: [member("cancelled.test")], TrustAnchor: member("root") }));
+  await cancelledSite;
+  assert.equal($("issuerFilter").value, "saved-filter");
+  assert.equal($("submitIssuerSite").hidden, false);
+  const issuerCalls = [];
+  fetch = async (path, options) => {
+    issuerCalls.push(path);
+    assert.equal(JSON.parse(options.body).Host, "new.test");
+    return Response.json({ Host: "new.test", Certificates: [member("new.test"), member("issuer")],
+      TrustAnchor: member("Local root"), Retrieved: new Date().toISOString() });
+  };
+  $("issuerHost").value = "new.test";
+  await submitIssuer();
+  assert.deepEqual(issuerCalls, ["/ct-api/website"]);
+  assert.equal($("submitIssuerSite").hidden, false);
+  assert.equal($("issuerPanel").hidden, false);
+  assert.match($("issuerInfo").innerHTML, /new.test/);
+  assert.doesNotMatch($("issuerOutline").innerHTML, /cancelled.test/);
+  assert.match($("issuerInfo").innerHTML, /Remove new.test from this tab/);
+  $("issuerCollapse").click();
+  assert.doesNotMatch($("issuerOutline").innerHTML, /Remove new.test/);
+  $("issuerExpand").click();
+  assert.match($("issuerOutline").innerHTML, /Remove new.test/);
+  issuerView.remember({ Host: "shared.test", Certificates: [member("new.test"), member("issuer")],
+    TrustAnchor: member("Local root"), Retrieved: new Date().toISOString() });
+  const removeSite = host => {
+    const button = $("issuerOutline").innerHTML.split('aria-label="Remove ' + host + ' from this tab"');
+    assert.equal(button.length, 2);
+    const issuerAction = button[0].split('data-issuer-action="').at(-1).split('"')[0];
+    $("issuerPanel").onclick({target:{closest: () => ({dataset:{issuerAction}})}});
+  };
+  removeSite("new.test");
+  assert.match($("issuerOutline").innerHTML, /Local root[\s\S]*shared.test/);
+  assert.doesNotMatch($("issuerOutline").innerHTML, /Remove new.test/);
+  removeSite("shared.test");
+  assert.doesNotMatch($("issuerOutline").innerHTML, /Local root|shared.test/);
+  assert.match($("issuerOutline").innerHTML, /Indexed issuer names/);
+  assert.equal($("websiteChain").innerHTML, previousLookup);
+  assert.equal($("websiteName").value, "Example.com");
+  fetch = previousFetch;
+  $("windows").click();
   const traceHTML = $("activityRows").innerHTML;
   assert.match(traceHTML, /DNS filter · A/);
   assert.match(traceHTML, /DNS example.com/);

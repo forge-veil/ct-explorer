@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/sha256"
 	"crypto/x509"
@@ -34,7 +35,60 @@ func entryURL(head, index string) (string, uint64, bool) {
 	return "", 0, false
 }
 
+// IssuerPath follows the submitted chain, nearest issuer first. These
+// supplementary records do not establish browser trust or CT inclusion.
+type issuerRef struct {
+	PublicKey   string `json:",omitempty"`
+	Fingerprint string
+	Name        string `json:",omitempty"`
+	Root        bool   `json:",omitempty"`
+}
+
+func submittedPath(child *x509.Certificate, extra cursor, refs []byte, static bool) []issuerRef {
+	const maxDepth = 12
+	var path []issuerRef
+	if static {
+		if len(refs) > maxDepth*32 {
+			return nil
+		}
+		for len(refs) >= 32 {
+			path = append(path, issuerRef{Fingerprint: fmt.Sprintf("%x", refs[:32])})
+			refs = refs[32:]
+		}
+		return path
+	}
+	chain := cursor{b: extra.vector(3)}
+	if extra.bad || len(extra.b) != 0 {
+		return nil
+	}
+	for len(chain.b) > 0 {
+		if len(path) >= maxDepth {
+			return nil
+		}
+		der := chain.vector(3)
+		if chain.bad {
+			return nil
+		}
+		ca, err := x509.ParseCertificate(der)
+		if err != nil || !ca.IsCA || !bytes.Equal(child.RawIssuer, ca.RawSubject) {
+			return nil
+		}
+		name := ca.Subject.CommonName
+		if name == "" {
+			name = ca.Subject.String()
+		}
+		if len(name) > 256 {
+			name = ""
+		}
+		root := len(chain.b) == 0 && isRootCA(ca)
+		path = append(path, issuerRef{Fingerprint: fmt.Sprintf("%x", sha256.Sum256(der)), Name: name, Root: root, PublicKey: describePublicKey(ca)})
+		child = ca
+	}
+	return path
+}
+
 type entry struct {
+	IssuerPath                                                   []issuerRef `json:",omitempty"`
 	Index                                                        uint64
 	PublicKeyHash                                                string   `json:",omitempty"`
 	OtherNames                                                   []string `json:",omitempty"`
@@ -143,8 +197,10 @@ func readEntry(data []byte, index uint64, static bool) (entry, error) {
 				der = extra.vector(3)
 			}
 		}
+		var refs []byte
 		if static {
-			if len(c.vector(2))%32 != 0 {
+			refs = c.vector(2)
+			if len(refs)%32 != 0 {
 				return e, malformed
 			}
 		} else if len(c.b) != 0 {
@@ -181,6 +237,7 @@ func readEntry(data []byte, index uint64, static bool) (entry, error) {
 			}
 			e.Subject = cert.Subject.String()
 			e.Issuer = cert.Issuer.String()
+			e.IssuerPath = submittedPath(cert, extra, refs, static)
 			e.Names = cert.DNSNames
 			e.PublicKeyHash = fmt.Sprintf("%x", sha256.Sum256(cert.RawSubjectPublicKeyInfo))
 			e.OtherNames = otherNames(cert)

@@ -26,6 +26,7 @@
   --track: #e7e8ec;
   --blue: #0067d5;
   --pick: #0669db;
+  --remove: #b4231b;
   --shadow: #0002;
 }
 :root[data-appearance="dark"] {
@@ -44,6 +45,7 @@
   --track: #38383d;
   --blue: #57acff;
   --pick: #165db7;
+  --remove: #ff928a;
   --shadow: #0006;
 }
 body {
@@ -278,6 +280,43 @@ header button:active {
 .jump input:focus-visible {
   outline: 3px solid #007aff66;
   background: var(--paper);
+}
+@media (min-width: 1051px) {
+  #sidebar > :not(#operators) { flex: none; }
+  #operators {
+    min-height: 90px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 2px;
+    margin: -2px;
+  }
+}
+#sections button { gap: 9px; }
+#sections button svg { height: 17px; }
+#sections { flex: none; }
+#operatorHeading {
+  margin: 14px 9px 0;
+  padding: 13px 0 5px;
+  border-top: 1px solid var(--line);
+}
+#sections button[aria-pressed="true"] {
+  background: var(--selection);
+  color: var(--blue);
+  font-weight: 600;
+}
+#sectionPicker, .modes .switch[hidden] { display: none; }
+#sectionChoice {
+  font-weight: 600;
+  background: var(--fill);
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+#sectionPicker { flex: none; }
+.hide-side .toolbarTitle h1 { display: none; }
+.hide-side #sectionPicker { display: grid; }
+@media (max-width: 1050px) {
+  .toolbarTitle h1 { display: none; }
+  #sectionPicker { display: grid; }
 }
 .modes {
   justify-content: space-between;
@@ -717,6 +756,7 @@ summary::marker {
 }
 @media (max-width: 1050px) {
   #sideToggle,
+  #sections,
   nav h2,
   .guide {
     display: none;
@@ -3231,7 +3271,7 @@ header .lookupPair button:active:not(:disabled) {
 }
 #hashLookup input,
 #locate .findSelect select,
-#websiteName {
+#issuerHost, #websiteName {
   width: 100%;
   min-width: 0;
   height: 36px;
@@ -3241,7 +3281,7 @@ header .lookupPair button:active:not(:disabled) {
   border: 1px solid var(--sheet-edge);
   box-shadow: inset 0 1px 2px var(--glass-shade), 0 1px var(--glass-glint);
 }
-#locate :is(input,select):focus-visible, #certArea:focus-within {
+#issuerHost:focus-visible, #locate :is(input,select):focus-visible, #certArea:focus-within {
   outline: 3px solid color-mix(in srgb, var(--blue) 28%, transparent);
   outline-offset: 0;
   border-color: var(--blue);
@@ -3468,7 +3508,7 @@ header .lookupPair button:active:not(:disabled) {
   gap: 18px;
 }
 #runLocate { margin-inline-start: auto; }
-#runLocate, #exportGuide #exportNext {
+#submitIssuerSite, #runLocate, #exportGuide #exportNext {
   flex: none;
   min-width: 92px;
   min-height: 33px;
@@ -3856,27 +3896,6 @@ header .lookupPair button:active:not(:disabled) {
   }
 }
 
-#analysisSources:not([hidden]) {
-  display: flex;
-  gap: 18px;
-  padding: 0 16px;
-}
-#analysisSources button {
-  background: none;
-  border-radius: 0;
-  font-size: var(--body);
-  color: var(--sub);
-  padding: 6px 0 9px;
-  border-bottom: 2px solid transparent;
-  font-weight: 500;
-}
-#analysisSources button[aria-pressed="true"] {
-  color: var(--blue);
-  border-color: currentColor;
-}
-#analysisSources button:hover {
-  color: var(--ink);
-}
 .measureHeader,
 .sizeHistory {
   display: flex;
@@ -4349,7 +4368,7 @@ html:has(#ctTour[open]) {
 #tourTip {
   font-size: var(--body);
 }
-#explorer[data-tour-log] :is(#analyticsPanel, #analysisSources) {
+#explorer[data-tour-log] :is(#analyticsPanel, #analysisSources, #issuerPanel) {
   display: none;
 }
 @media (max-width: 430px) {
@@ -4413,6 +4432,7 @@ html:has(#ctTour[open]) {
   grid-template-columns: minmax(0, 1.4fr) 82px minmax(0, 1fr) 102px;
   font-variant-numeric: tabular-nums;
 }
+#rows[data-view="activity"] .axis span:last-child,
 #rows[data-view="activity"] .axis span:nth-child(2),
 #rows .activityValues > span { text-align: right; }
 #rows[data-view="activity"] .axis span:nth-child(3) { text-align: center; }
@@ -4465,15 +4485,6 @@ html:has(#ctTour[open]) {
   #rows[data-view="activity"] .axis span:nth-child(3) { display: none; }
   #rows .hourBars { grid-row: 2; grid-column: 1 / -1; }
 }
-#activityRange {
-  font-weight: 500;
-  height: 24px;
-  min-width: 0;
-  font-size: var(--secondary);
-  color: var(--blue);
-  background: transparent;
-}
-#activityRange + svg { color: var(--blue); }
 #rows .logCondition {
   display: block;
   font-weight: 400;
@@ -5173,13 +5184,13 @@ html:has(#ctTour[open]) {
 .certificateName svg { color: var(--blue); }
 .certificateName strong { font-size: var(--section); letter-spacing: -.01em; }
 #certificateBody p { font-size: var(--secondary); }
-#certificateFields dl {
+:is(#certificateFields, #issuerInfo) dl {
   display: grid;
   grid-template-columns: minmax(78px, 27%) minmax(0, 1fr);
   gap: 10px;
   padding: 12px 0 4px;
 }
-#certificateFields .certOverview {
+:is(#certificateFields, #issuerInfo) .certOverview {
   padding: 13px;
   border-radius: 13px;
   margin-bottom: 12px;
@@ -5187,12 +5198,12 @@ html:has(#ctTour[open]) {
   box-shadow: inset 0 0 0 1px var(--line);
   font-variant-numeric: tabular-nums;
 }
-#certificateFields :is(dt,dd) {
+:is(#certificateFields, #issuerInfo) :is(dt,dd) {
   font: var(--secondary)/1.45 var(--ui-font);
   font-variant-numeric: tabular-nums;
   margin: 0;
 }
-#certificateFields .monoValue {
+:is(#certificateFields, #issuerInfo) .monoValue {
   font-family: var(--code-font);
   font-size: var(--caption);
 }
@@ -5246,8 +5257,8 @@ html:has(#ctTour[open]) {
   #runLocate { min-width: 78px; }
   .lookupIdentity { flex-wrap: wrap; gap: 8px; }
   #lookupSubject { font-size: 19px; }
-  #certificateFields .certOverview { padding: 10px; }
-  #certificateFields dl { grid-template-columns: 74px minmax(0, 1fr); }
+  :is(#certificateFields, #issuerInfo) .certOverview { padding: 10px; }
+  :is(#certificateFields, #issuerInfo) dl { grid-template-columns: 74px minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: no-preference) {
   #certificateDrawer:not([hidden]) { animation: revealCertificate .18s ease-out; }
@@ -5448,4 +5459,283 @@ html:has(#ctTour[open]) {
     line-height: 1.5;
     text-wrap: pretty;
   }
+}
+
+/* The issuer outline keeps the selected path visible beside its evidence. */
+#issuerPanel:not([hidden]) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  flex: 1;
+  min-height: 0;
+  border-block: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.issuerToolbar, .issuerStat, .issuerLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.issuerToolbar {
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.issuerToolbar h2 {
+  font-size: var(--title);
+  font-weight: 620;
+  line-height: 1.25;
+  letter-spacing: -.018em;
+}
+#issuerExpansion:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--fill);
+  padding: 2px;
+  border-radius: 9px;
+}
+#issuerExpansion button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: var(--secondary);
+  font-weight: 550;
+  background: transparent;
+  color: var(--blue);
+}
+#issuerExpansion button:disabled { color: var(--sub); opacity: .65; }
+#issuerExpansion button:enabled:hover { background: var(--segment); }
+#issuerFilter {
+  margin-left: auto;
+  width: min(45%, 290px);
+  border-radius: 10px;
+  padding: 7px 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.issuerSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(310px, 1fr);
+  min-height: 0;
+}
+#issuerBrowser, #issuerInfo {
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#issuerOutline { padding: 0 10px 20px; container-type: inline-size; }
+#issuerPanel h3 {
+  font-size: var(--secondary);
+  color: var(--sub);
+  margin: 20px 0 7px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+#issuerOutline h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+#issuerOutline h3 span { font-weight: 500; }
+#issuerOutline h3, #issuerOutline p { padding-inline: 10px; }
+#issuerOutline ul { list-style: none; padding: 0; margin: 0; }
+#issuerOutline ul ul {
+  margin-left: 16px;
+  border-left: 1px solid var(--line);
+  padding-left: 5px;
+}
+#issuerOutline li > button {
+  display: grid;
+  grid-template-columns: 14px 18px minmax(0,1fr) auto;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  padding: 8px 10px 8px 5px;
+  width: 100%;
+  background: transparent;
+}
+#issuerOutline li > button:has(> .issuerKey) {
+  grid-template-columns: 14px 18px minmax(0, max-content) auto minmax(max-content, 1fr);
+}
+#issuerOutline .issuerKey {
+  justify-self: start;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: var(--caption);
+  font-weight: 550;
+  color: var(--sub);
+  background: var(--fill);
+}
+#issuerOutline [aria-current] .issuerKey { color: inherit; background: #ffffff26; }
+#issuerOutline .issuerKey + small { justify-self: end; }
+@container (max-width: 510px) {
+  #issuerOutline li > button:has(> .issuerKey) {
+    grid-template-columns: 14px 18px minmax(0, 1fr) auto;
+    row-gap: 3px;
+  }
+  #issuerOutline .issuerKey { grid-area: 2 / 3; }
+  #issuerOutline .issuerKey + small { grid-area: 1 / 4 / 3; }
+}
+#issuerOutline .issuerText {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#issuerOutline [aria-expanded] .issuerText {
+  font-weight: 530;
+  letter-spacing: -.005em;
+}
+#issuerOutline > ul > li > [aria-expanded] .issuerText { font-weight: 620; }
+#issuerOutline button > small:has(.issuerTotal) {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 12px;
+}
+#issuerOutline .issuerTotal {
+  min-width: 8ch;
+  text-align: right;
+  font-size: var(--body);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+#issuerOutline [aria-current] .issuerTotal { color: inherit; }
+@container (max-width: 420px) {
+  #issuerOutline button > small:has(.issuerTotal) {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 0;
+    font-size: var(--caption);
+  }
+}
+#issuerOutline .glyph { display: block; color: var(--blue); }
+#issuerOutline button span .glyph { color: var(--sub); }
+#issuerOutline [aria-expanded=true] span .glyph { transform: rotate(90deg); }
+#issuerOutline li > button:hover { background: var(--fill); }
+#issuerOutline li > button[aria-current] { background: var(--pick); color: white; }
+#issuerOutline [aria-current] :is(.glyph,small) { color: inherit; }
+#issuerOutline .issuerText small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#issuerOutline small, #issuerInfo p, #issuerInfo small { font-size: var(--secondary); }
+#issuerOutline li > button.issuerMore {
+  display: block;
+  color: var(--blue);
+  padding-left: 26px;
+}
+#issuerInfo {
+  padding: 16px clamp(16px, 2vw, 28px) 24px;
+  background: var(--inspector);
+  border-left: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#issuerInfo .certificateName svg { flex: none; }
+#issuerInfo .certificateName strong {
+  display: block;
+  font-size: var(--title);
+  line-height: 1.25;
+  letter-spacing: -.015em;
+  margin-bottom: 3px;
+}
+#issuerInfo .certOverview dd, .issuerStat b { font-weight: 550; }
+#issuerInfo > p {
+  line-height: 1.55;
+  margin-bottom: 12px;
+  text-wrap: pretty;
+}
+#issuerInfo code {
+  font: var(--caption)/1.55 var(--code-font);
+  overflow-wrap: anywhere;
+}
+#issuerInfo details { font-size: var(--secondary); padding-bottom: 8px; }
+#issuerInfo summary { font-size: var(--body); padding-block: 9px; font-weight: 550; }
+#issuerInfo details[open] summary { color: var(--blue); }
+.issuerStat, .issuerLink {
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.issuerLink {
+  width: 100%;
+  background: transparent;
+  border-radius: 0;
+  text-align: left;
+  color: var(--blue);
+}
+.issuerLink small { display: block; }
+#issuerOutline .issuerLink { padding-inline: 10px; border: none; border-radius: 7px; }
+#issuerRange { color: var(--ink); font-weight: 500; }
+.issuerFooter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  justify-content: space-between;
+  color: var(--sub);
+  padding: 8px 20px;
+  font-size: var(--secondary);
+  border-top: 1px solid var(--line);
+}
+#issuerWebsiteForm {
+  margin: 16px 20px 10px;
+}
+#issuerWebsiteTitle { font-size: var(--body); font-weight: 600; }
+.issuerHostRow, .issuerSite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.issuerHostRow { margin-top: 7px; }
+#issuerHost { padding: 0 12px; background: var(--fill); border-color: var(--line); }
+#issuerWebsiteForm :is(p, #issuerChallenge):not(:empty) {
+  margin-top: 7px;
+  font-size: var(--secondary);
+  overflow-wrap: anywhere;
+}
+#issuerProgress { color: var(--ink); }
+#cancelIssuerSite { padding: 8px 16px; border-radius: 18px; }
+#issuerOutline li:has(> .removeSite) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content 4em;
+  gap: 8px;
+  align-items: center;
+  padding-right: 10px;
+}
+#issuerOutline li:has(> .removeSite) > button:first-child {
+  grid-template-columns: 14px 18px minmax(0, 1fr);
+  min-width: 0;
+}
+#issuerOutline li > .removeSite + small { justify-self: end; }
+#issuerOutline li > button.removeSite, #issuerInfo button.removeSite {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  color: var(--remove);
+  background: transparent;
+}
+#issuerOutline .removeSite .glyph { color: inherit; }
+#issuerOutline li > button.removeSite:is(:hover, :focus-visible),
+#issuerInfo button.removeSite:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--remove) 12%, transparent);
+}
+.issuerSite { padding: 8px 0; }
+.issuerSite small { display: block; font-weight: 400; }
+#issuerInfo > .issuerSite:first-child {
+  padding: 0 0 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
 }

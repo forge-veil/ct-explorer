@@ -46,6 +46,7 @@ const analyticsView = (() => {
     if (button) return actions[button.dataset.chart]?.();
   };
   function changed(cleared = false) {
+    if (analyzing && issuerMode) return issuerView.changed(cleared);
     if (!analyzing || mode !== "indexed") return;
     if (cleared) return open(scope);
     dirty = true;

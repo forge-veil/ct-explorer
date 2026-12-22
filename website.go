@@ -114,7 +114,9 @@ func (s *siteReader) read(ctx context.Context, host string, ips []netip.Addr) (s
 		now := time.Now().UTC()
 		result = siteChain{Host: host, Retrieved: now, expires: now.Add(5 * time.Minute)}
 		if len(chain) > 1 {
-			root := describeCertificate(chain[len(chain)-1])
+			anchor := chain[len(chain)-1]
+			root := describeCertificate(anchor)
+			root.Root = isRootCA(anchor)
 			result.TrustAnchor = &root
 			if root.Until.Before(result.expires) {
 				result.expires = root.Until

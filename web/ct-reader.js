@@ -9,7 +9,7 @@ class VerificationRequired extends Error {
 
 class GatewayDenied extends Error {}
 
-async function ctFetch(url, options) {
+async function ctFetch(url, options, clearance) {
   const response = await fetch(url, {
     ...options,
     mode: "same-origin",
@@ -31,6 +31,10 @@ async function ctFetch(url, options) {
     }
   }
   if (!challenged) return response;
+  if (clearance) {
+    if (!options.signal?.aborted) clearance.hidden = false;
+    throw new VerificationRequired();
+  }
   if (document.getElementById("locate")?.open) {
     document.getElementById("lookupClearance").hidden = false;
     throw new VerificationRequired();

@@ -160,7 +160,7 @@ arrow("ArrowRight");
 assert.equal($("tourChapter").value, "1");
 assert.equal($("explorer").classList.contains("hide-side"), false);
 assert.equal($("tourSpot").style.left, "6px");
-assert.match($("tourImage").innerHTML, /y="99"[^>]*>All Logs</);
+assert.match($("tourImage").innerHTML, /y="99"[^>]*>All operators</);
 assert.doesNotMatch($("tourImage").innerHTML, /Example CT/);
 assert.match($.illustrate("logs", false, "A & B"), /y="123"[^>]*>A &amp; B</);
 $("tourSpot").onclick();

@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/json"
 	"math/big"
@@ -135,5 +136,49 @@ func TestIndependentCurves(t *testing.T) {
 				t.Fatalf("pre %t: %v %q %q %q", pre, err, e.Algorithm, e.Curve, e.SigningCurve)
 			}
 		}
+	}
+}
+
+func TestSubmittedIssuerPath(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issue := func(name string, parent *x509.Certificate) *x509.Certificate {
+		t.Helper()
+		ca := &x509.Certificate{SerialNumber: big.NewInt(1), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+		ca.Subject.CommonName = name
+		if parent == nil {
+			parent = ca
+		}
+		der, err := x509.CreateCertificate(rand.Reader, ca, parent, &key.PublicKey, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cert
+	}
+	root := issue("Root", nil)
+	intermediate := issue("Intermediate", root)
+	leaf := issue("Leaf", intermediate)
+	vec := func(b []byte) []byte { return append([]byte{0, byte(len(b) >> 8), byte(len(b))}, b...) }
+	chain := vec(append(vec(intermediate.Raw), vec(root.Raw)...))
+	record := append(append(make([]byte, 10), vec(leaf.Raw)...), 0, 0)
+	data, _ := json.Marshal(map[string]any{"entries": []any{map[string]any{"leaf_input": append([]byte{0, 0}, record...), "extra_data": chain}}})
+	e, err := readEntry(data, 0, false)
+	if err != nil || len(e.IssuerPath) != 2 || e.IssuerPath[0].PublicKey != "ECDSA · P-256" || e.IssuerPath[0].Name != "Intermediate" || e.IssuerPath[0].Root || !e.IssuerPath[1].Root {
+		t.Fatalf("%v %+v", err, e.IssuerPath)
+	}
+	a, b := sha256.Sum256(intermediate.Raw), sha256.Sum256(root.Raw)
+	tile := append(append(record, 0, 64), append(a[:], b[:]...)...)
+	static, err := readEntry(tile, 0, true)
+	if err != nil || len(static.IssuerPath) != 2 || static.IssuerPath[0].Fingerprint != e.IssuerPath[0].Fingerprint || static.IssuerPath[1].Fingerprint != e.IssuerPath[1].Fingerprint || static.IssuerPath[1].Root {
+		t.Fatalf("%v %+v", err, static.IssuerPath)
+	}
+	if submittedPath(leaf, cursor{b: vec(vec(root.Raw))}, nil, false) != nil {
+		t.Fatal("mismatched parent")
 	}
 }
