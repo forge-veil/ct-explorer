@@ -127,7 +127,13 @@ async function test() {
   let check = { success: true, hostname: "wrong.test", action: "website" };
   globalThis.fetch = async (url, options) => {
     assert.equal(url, "https://challenges.cloudflare.com/turnstile/v0/siteverify");
+    // Workers at our compatibility date reject redirect: "error" before I/O.
+    assert.equal(options.redirect, "manual");
+    assert.equal(options.method, "POST");
+    assert.equal(options.body.get("secret"), env.TURNSTILE_SECRET_KEY);
     assert.equal(options.body.get("response"), "test-token");
+    if (check instanceof Response) return check;
+    if (check instanceof Error) throw check;
     return Response.json(check);
   };
   try {
@@ -135,7 +141,20 @@ async function test() {
     check.hostname = "ct-explorer.app";
     check.action = "other";
     assert.equal((await lookup()).status, 403);
-    check.action = "website";
+    check = Response.redirect("https://other.test/", 307);
+    const redirect = await lookup();
+    assert.equal(redirect.status, 503);
+    assert.match(redirect.headers.get("X-CT-Turnstile"), /^Failed,[0-9]+$/);
+    assert.ok(events.some(e => e.event === "turnstile.failed" &&
+      e.reason === "redirect" && e.upstreamStatus === 307));
+    check = new Response("not JSON");
+    assert.equal((await lookup()).status, 503);
+    check = new TypeError("test-token");
+    assert.equal((await lookup()).status, 503);
+    assert.ok(events.some(e => e.event === "turnstile.failed" && e.reason === "fetch"));
+    assert.ok(events.some(e => e.event === "turnstile.failed" && e.reason === "response"));
+    assert.equal(handshakes, 0);
+    check = { success: true, hostname: "ct-explorer.app", action: "website" };
     const chain = await lookup();
     assert.equal(chain.status, 200);
     assert.equal(chain.headers.get("X-CT-Lookup-ID"), lookupId);

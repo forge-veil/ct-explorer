@@ -87,9 +87,9 @@ async function handle(request, env, report) {
     }
     if (website || url.pathname === "/ct-api/website-config") {
       const start = Date.now();
-      function failed(reason, status = 403) {
+      function failed(reason, status = 403, upstreamStatus) {
         const durationMs = Date.now() - start;
-        report("turnstile.failed", { reason, durationMs, status });
+        report("turnstile.failed", { reason, durationMs, status, upstreamStatus });
         return reject(status, status === 403 ? "Website check failed. Retry the lookup."
           : "Website lookup unavailable. Use Certificate to upload or paste a PEM chain.",
           reason === "configuration" || reason === "token" ? {} : { "X-CT-Turnstile": "Failed," + durationMs });
@@ -100,18 +100,23 @@ async function handle(request, env, report) {
         return Response.json({ sitekey: env.TURNSTILE_SITE_KEY }, { headers: { "Cache-Control": "no-store" } });
       const token = headers.get("X-Website-Token");
       if (!token || token.length > 2048) return failed("token");
-      let check;
+      let response, check;
       try {
-        const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+        response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
           method: "POST",
           body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token, remoteip: client }),
-          redirect: "error",
+          // Workers before 2026-12-22 reject "error" before sending the POST.
+          // Never forward the verification secret to a redirect destination.
+          redirect: "manual",
           signal: AbortSignal.timeout(5000),
         });
-        if (!response.ok) return failed("upstream", 503);
+        if (response.status >= 300 && response.status < 400)
+          return failed("redirect", 503, response.status);
+        if (!response.ok) return failed("upstream", 503, response.status);
         check = await response.json();
-      } catch {
-        return failed("unavailable", 503);
+      } catch (error) {
+        const reason = error?.name === "TimeoutError" ? "timeout" : response ? "response" : "fetch";
+        return failed(reason, 503, response?.status);
       }
       if (check?.success !== true) return failed("invalid");
       if (check.action !== "website") return failed("action");
