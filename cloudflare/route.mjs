@@ -1,6 +1,8 @@
+import { searchDay } from "./search.mjs";
 import { instanceName, readIndex } from "./snapshots.mjs";
 const site = "https://ct-explorer.app";
 const uploads = new Map([
+  ["/ct-api/history", ["application/json", 32768]],
   ["/ct-api/website", ["application/json", 1024]],
   ["/ct-api/locate", ["application/json", 2 << 20]],
   ["/ct-api/evidence", ["application/json", 8 << 20]],
@@ -15,7 +17,7 @@ function reject(status, message, headers = {}) {
 }
 
 const lookupID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const operations = new Set(["website", "website-config", "locate", "entry", "head", "index", "decode", "evidence", "apple-list"]);
+const operations = new Set(["website", "website-config", "locate", "entry", "head", "index", "history", "decode", "evidence", "apple-list"]);
 
 export async function route(request, env) {
   const start = Date.now();
@@ -134,6 +136,8 @@ async function handle(request, env, report) {
       copy.headers.set("X-CT-Turnstile", "Passed," + durationMs);
       return copy;
     }
+    if (url.pathname === "/ct-api/history")
+      return env.CT_INDEX ? await searchDay(env.CT_INDEX, request) : reject(503, "No archive");
     if (url.pathname === "/ct-api/index" && env.CT_INDEX)
       return await readIndex(env.CT_INDEX, url);
     return await env.EXPLORER.getByName(instanceName(env, "production")).fetch(request);

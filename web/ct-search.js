@@ -197,7 +197,7 @@ async function collectEntries(log, start, end, signal, save) {
 
 // The server only publishes metadata for bundled logs. Reuse the same
 // (log ID, index) key as manual scans so overlapping results appear once.
-async function syncStartupIndex(index, notify, signal, history = false) {
+async function syncStartupIndex(index, notify, signal) {
   let after = 0,
     notified = 0;
   let pruned = false;
@@ -210,24 +210,15 @@ async function syncStartupIndex(index, notify, signal, history = false) {
     if (!response.ok) throw Error("Index unavailable. Try again later.");
     const state = await response.json();
     if (Array.isArray(state.snapshots)) {
-      // Start with the newest sample and defer the rest until Search is opened.
-      const ids = history ? state.snapshots : state.snapshots.slice(0, 1);
-      if (ids.length) await index.prune(Number(state.snapshots.at(-1)));
-      const synced = await index.synced();
-      const pending = ids.filter((id) => !synced.has(id));
+      // Keep startup small. Dated searches run on the Worker.
+      const id = state.snapshots[0];
+      if (id) await index.prune(Number(state.snapshots.at(-1)));
       let changed = false;
-      for (const [position, id] of pending.entries()) {
-        if (signal.aborted) return;
-        notify(
-          { ...state, remaining: pending.length - position },
-          changed && position % 5 === 0,
-        );
-        const batch = await ctFetch(
-          "/ct-api/index?snapshot=" + encodeURIComponent(id),
-          { cache: "no-store", signal },
-        );
-        if (!batch.ok)
-          throw Error("Snapshot unavailable. Reopen Search to retry.");
+      if (id && !(await index.synced()).has(id) && !signal.aborted) {
+        const batch = await ctFetch("/ct-api/index?snapshot=" + encodeURIComponent(id), {
+          cache: "no-store", signal,
+        });
+        if (!batch.ok) throw Error("Snapshot unavailable. Reload to retry.");
         const { pages } = await batch.json();
         await index.importBatch(id, pages, known, signal);
         changed = true;
@@ -549,7 +540,7 @@ globalThis.ctIndex = certificateIndex();
     alignSyntax();
   }
   input.onscroll = alignSyntax;
-  function resultRow({ l, r }, i) {
+  function resultRow({ l, r, reasons: remote }, i) {
     const reasons = new Map();
     function capture(key, text, needle) {
       const id = key + "\n" + text;
@@ -557,7 +548,10 @@ globalThis.ctIndex = certificateIndex();
       const pos = searchText(text).indexOf(searchText(needle));
       if (pos >= 0) reasons.get(id).ranges.push([pos, pos + needle.length]);
     }
-    if (r) matchesEntry(r, terms, capture, logFields(l));
+    if (remote) {
+      for (const match of remote) capture(...match);
+      for (const t of terms) matchesLog(l, [t], capture);
+    } else if (r) matchesEntry(r, terms, capture, logFields(l));
     else matchesLog(l, terms, capture);
     function highlight({ text, ranges }) {
       ranges.sort((a, b) => a[0] - b[0]);
@@ -624,7 +618,32 @@ globalThis.ctIndex = certificateIndex();
         fmt(hits.length)
       : "0 results";
   }
-  async function search() {
+  const dateInput = $("archiveDate");
+  const dated = () => hosted && !!dateInput.value;
+  async function loadSampleDays() {
+    try {
+      const response = await ctFetch("/ct-api/index?days", {cache:"no-store"});
+      if (!response.ok) throw Error();
+      const days = await response.json();
+      if (!Array.isArray(days) || dated()) return;
+      dateInput.replaceChildren(new Option("Local index", ""));
+      for (const day of days) dateInput.add(new Option(day + " UTC", day));
+      $("archiveHint").textContent = days.length ? "Choose a UTC day to search server samples." : "No server samples yet.";
+    } catch {
+      $("archiveHint").textContent = "Sample days unavailable.";
+    }
+  }
+  let request, cursors = [null];
+  function clearPage() {
+    hits = [];
+    found.innerHTML = "";
+    $("findPage").textContent = "";
+    $("priorFind").disabled = $("nextFind").disabled = true;
+  }
+  async function search(remotePage = null) {
+    request?.abort();
+    request = null;
+    if (remotePage === null) cursors = [null];
     clearTimeout(timer);
     const id = ++generation;
     const mode = kind.value;
@@ -648,6 +667,57 @@ globalThis.ctIndex = certificateIndex();
       : $("state").value;
     const scoped = logs.filter((l) => !state || l.state === state);
     const byID = new Map(scoped.map((l) => [l.raw.log_id, l]));
+    $("archiveHint").hidden = dated();
+    $("startupNote").hidden = dated();
+    $("scanArchive").hidden = !dated();
+    $("scanArchive").disabled = !dated() || !query.length || mode === "logs";
+    if (dated()) {
+      clearPage();
+      if (remotePage === null || $("scanArchive").disabled) {
+        coverage.textContent = mode === "logs" ? "Choose an entry type for date search." :
+          query.length ? "Press Enter to search this UTC day on the server." : "Enter a keyword or filter to search this sample day.";
+        return;
+      }
+      const scope = {};
+      for (const l of scoped) {
+        if (mode === "current" && l.raw.log_id !== current?.raw.log_id) continue;
+        scope[l.raw.log_id] = query.reduce((mask,t,i) =>
+          matchesLog(l,[t]) ? mask | (1 << i) : mask, 0);
+      }
+      const day = dateInput.value;
+      coverage.textContent = "Searching " + day + " UTC…";
+      request = new AbortController();
+      $("scanArchive").disabled = true;
+      try {
+        const response = await ctFetch("/ct-api/history", {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ day, terms: query, mode, scope, cursor:cursors[remotePage] }),
+          signal: request.signal,
+        });
+        if (!response.ok) throw Error(response.status === 429 ? "Too many searches. Try again in a minute." :
+          response.status === 400 ? "Check the date and use up to 12 search terms." : "Date search unavailable.");
+        const data = await response.json();
+        if (generation !== id) return;
+        terms = query;
+        page = remotePage;
+        hits = data.results.map(hit => ({l:byID.get(hit.id), r:hit.row, reasons:hit.reasons}));
+        coverage.textContent = day + " UTC · " + fmt(data.scanned) + " sampled entries" +
+          (data.missing ? " · Partial read" : "") + (state ? " · " + labels[state] + " only" : "");
+        found.innerHTML = hits.map(resultRow).join("") ||
+          (data.scanned ? "<p>No matches in this day’s samples.</p>" : "<p>No samples available for these logs on this day.</p>");
+        found.scrollTop = 0;
+        const offset = page * pageSize;
+        $("findPage").textContent = hits.length ? fmt(offset+1) + "–" + fmt(offset+hits.length) + " of " + fmt(data.total) : "0 results";
+        $("priorFind").disabled = !page;
+        $("nextFind").disabled = !hits.length || offset + hits.length >= data.total;
+        cursors[page+1] = data.results.at(-1)?.order;
+      } catch (error) {
+        if (generation === id) coverage.textContent = error.message;
+      } finally {
+        if (generation === id) $("scanArchive").disabled = false;
+      }
+      return;
+    }
     const directory =
       !mode || mode === "logs"
         ? scoped.filter((l) => matchesLog(l, query)).map((l) => ({ l }))
@@ -797,7 +867,9 @@ globalThis.ctIndex = certificateIndex();
     scanOptions();
     if (helping) help.hidePopover();
     dialog.showModal();
-    if (hosted) syncHistory();
+    $("archiveControls").hidden = !hosted;
+    dateInput.value = "";
+    if (hosted) loadSampleDays();
     input.focus();
     search();
   }
@@ -811,6 +883,9 @@ globalThis.ctIndex = certificateIndex();
     toggleAdvanced(true);
     search();
   };
+  dateInput.onchange = () => search();
+  $("scanArchive").onclick = () => search(0);
+
   $("scanLogs").onchange = scanOptions;
   $("query").onclick = open;
   const mac = /Mac|iPhone|iPad/.test(
@@ -845,6 +920,7 @@ globalThis.ctIndex = certificateIndex();
     generation++;
     clearTimeout(timer);
     scan?.abort();
+    request?.abort();
     hits = [];
     found.innerHTML = "";
   };
@@ -858,7 +934,8 @@ globalThis.ctIndex = certificateIndex();
     found.innerHTML = "";
     $("findPage").textContent = "";
     $("priorFind").disabled = $("nextFind").disabled = true;
-    timer = setTimeout(search, 120);
+    if (dated()) search();
+    else timer = setTimeout(search, 120);
   };
   input.onkeydown = async (event) => {
     if (event.isComposing) return;
@@ -895,6 +972,7 @@ globalThis.ctIndex = certificateIndex();
     }
     if (event.key !== "Enter" && event.key !== "ArrowDown") return;
     event.preventDefault();
+    if (dated()) return search(0);
     const pending = search();
     const token = generation;
     await pending;
@@ -904,10 +982,12 @@ globalThis.ctIndex = certificateIndex();
     else first?.focus();
   };
   $("priorFind").onclick = () => {
+    if (dated()) return search(page-1);
     page--;
     display();
   };
   $("nextFind").onclick = () => {
+    if (dated()) return search(page+1);
     page++;
     display();
   };
@@ -938,9 +1018,7 @@ globalThis.ctIndex = certificateIndex();
     const note = $("startupNote");
     if (state.snapshots) {
       const latest = state.snapshots[0];
-      note.textContent = state.remaining
-        ? "Syncing public snapshots · " + state.remaining + " remaining"
-        : latest
+      note.textContent = latest
           ? "Latest sample · " +
             new Date(Number(latest)).toLocaleString() +
             (state.failed ? " · " + state.failed + " logs unavailable" : "")
@@ -956,40 +1034,19 @@ globalThis.ctIndex = certificateIndex();
             : ""
           : "";
     if (
-      hasEntries &&
+      hasEntries && !dated() &&
       dialog.open &&
       !page &&
       !found.contains?.(document.activeElement)
     )
       search();
   }
-  let nextCheck = 0,
-    syncing = false;
-  function syncError(error) {
-    nextCheck = 0;
+  syncStartupIndex(ctIndex, showSync, startup.signal).catch((error) => {
     if (!startup.signal.aborted)
-      $("startupNote").textContent =
-        error.name === "QuotaExceededError"
-          ? "Browser storage full. Clear the local index to free space."
-          : error.message;
-  }
-  const initial = syncStartupIndex(ctIndex, showSync, startup.signal).catch(
-    syncError,
-  );
-  async function syncHistory() {
-    if (startup.signal.aborted || syncing || Date.now() < nextCheck) return;
-    syncing = true;
-    try {
-      await initial;
-      if (startup.signal.aborted) return;
-      await syncStartupIndex(ctIndex, showSync, startup.signal, true);
-      nextCheck = Date.now() + 15 * 60 * 1000;
-    } catch (error) {
-      syncError(error);
-    } finally {
-      syncing = false;
-    }
-  }
+      $("startupNote").textContent = error.name === "QuotaExceededError"
+        ? "Browser storage full. Clear the local index to free space."
+        : error.message;
+  });
   $("clearSearchIndex").onclick = async () => {
     if (!confirm("Remove all indexed CT metadata from this browser?")) return;
     try {

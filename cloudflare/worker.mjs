@@ -1,9 +1,18 @@
 import { DurableObject } from "cloudflare:workers";
 import { route } from "./route.mjs";
 
-import { refresh } from "./snapshots.mjs";
+import { advance } from "./backfill.mjs";
+import { refresh, instanceName } from "./snapshots.mjs";
 
-export default { fetch: route, scheduled: refresh };
+async function scheduled(event, env) {
+  try {
+    await refresh(event, env);
+  } finally {
+    if (env.CT_BACKFILL_ENABLED === "true")
+      await env.EXPLORER.getByName("history-control-v1").wakeHistory();
+  }
+}
+export default { fetch: route, scheduled };
 
 // One named instance shares the Go concurrency limits across callers.
 export class Explorer extends DurableObject {
@@ -28,6 +37,29 @@ export class Explorer extends DurableObject {
       await this.starting;
     }
     return container.getTcpPort(8080);
+  }
+
+  async wakeHistory() {
+    const storage = this.ctx.storage;
+    if ((await storage.get("history"))?.queue.length === 0) return;
+    if ((await storage.getAlarm()) == null) await storage.setAlarm(Date.now()+1000);
+  }
+
+  async alarm() {
+    if (this.env.CT_BACKFILL_ENABLED !== "true" || this.tlsOnly) return;
+    const runner = this.env.EXPLORER.getByName(instanceName(this.env, "history"));
+    await advance(this.ctx.storage, this.env.CT_INDEX, job => runner.sampleHistory(job), Date.now());
+  }
+
+  async sampleHistory(job) {
+    const port = await this.ready();
+    const response = await port.fetch("http://container/internal/backfill", {
+      method: "POST",
+      headers: { "X-CT-Job": "backfill-v1" },
+      body: JSON.stringify(job),
+    });
+    if (!response.ok) throw Error("History collector HTTP " + response.status);
+    return response.json();
   }
 
   async collect(id) {

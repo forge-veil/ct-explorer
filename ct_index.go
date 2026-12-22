@@ -263,25 +263,13 @@ func (s *startupSnapshot) collect(ctx context.Context, l ctLog, depth int, reade
 		return err
 	}
 	tiled := strings.HasSuffix(head, "checkpoint")
-	var h struct {
-		Size *uint64 `json:"tree_size"`
-	}
-	if tiled {
-		lines := strings.SplitN(string(raw), "\n", 3)
-		if len(lines) < 3 {
-			return malformed
-		}
-		h.Size = new(uint64)
-		*h.Size, err = strconv.ParseUint(lines[1], 10, 53)
-	} else {
-		err = json.Unmarshal(raw, &h)
-	}
-	if err != nil || h.Size == nil || *h.Size > 1<<53-1 {
-		return malformed
+	size, err := indexTreeSize(raw, tiled)
+	if err != nil {
+		return err
 	}
 	// Bound calls when an RFC log sends very short responses.
 	remaining := max(8, (depth+31)/32)
-	end := *h.Size
+	end := size
 	s.mu.Lock()
 	if s.heads == nil {
 		s.heads = make(map[string]observedHead)
@@ -344,4 +332,25 @@ func (s *startupSnapshot) collect(ctx context.Context, l ctLog, depth int, reade
 		end = start
 	}
 	return nil
+}
+
+func indexTreeSize(raw []byte, tiled bool) (uint64, error) {
+	var err error
+	var h struct {
+		Size *uint64 `json:"tree_size"`
+	}
+	if tiled {
+		lines := strings.SplitN(string(raw), "\n", 3)
+		if len(lines) < 3 {
+			return 0, malformed
+		}
+		h.Size = new(uint64)
+		*h.Size, err = strconv.ParseUint(lines[1], 10, 53)
+	} else {
+		err = json.Unmarshal(raw, &h)
+	}
+	if err != nil || h.Size == nil || *h.Size > 1<<53-1 {
+		return 0, malformed
+	}
+	return *h.Size, nil
 }

@@ -106,6 +106,7 @@ for (const f of [
   "ct-data",
   "ct-reader",
   "ct-tree",
+  "ct-match",
   "ct-navigation",
   "ct",
   "ct-measures",
@@ -133,7 +134,7 @@ for (const [userAgent, maxTouchPoints, expected] of [
   assert.equal(elements.exportBrowser.value, expected);
 }
 vm.runInContext("(" + run.toString() + ")()", ctx).then(() =>
-  console.log("CT interface logic passed"),
+  hostedDateSearch(),
 );
 async function run() {
   assert.equal($("state").value, "usable");
@@ -1703,4 +1704,35 @@ async function run() {
   assert.equal(selectedLog, targetLog);
   assert.equal($("index").value, "1");
   assert.match($("entry").innerHTML, /Verified inclusion proof/);
+}
+
+async function hostedDateSearch() {
+  const calls = [];
+  ctx.fetch = async (url,options) => {
+    calls.push(url);
+    if (url === "/ct-api/index?after=0") return Response.json({snapshots:[]});
+    if (url === "/ct-api/index?days") return Response.json(["2026-11-30"]);
+    assert.equal(url,"/ct-api/history");
+    const query = JSON.parse(options.body);
+    assert.deepEqual(query.terms,["dns:example.test"]);
+    const id = Object.keys(query.scope)[0];
+    return Response.json({total:1,scanned:100,results:[{id,order:"x",row:{
+      Index:10,Kind:"Certificate",Names:["example.test"]
+    },reasons:[["dns","example.test","example.test"]]}]});
+  };
+  elements.archiveDate.replaceChildren = () => {};
+  vm.runInContext('{ const hosted = true;\n' + fs.readFileSync("web/ct-search.js","utf8") + '\n}',ctx);
+  elements.query.click();
+  await new Promise(resolve=>setTimeout(resolve,50));
+  elements.archiveDate.value="2026-11-30";
+  await elements.archiveDate.onchange();
+  elements.findText.value="dns:example.test";
+  elements.findText.oninput();
+  assert.deepEqual(calls.sort(),["/ct-api/index?after=0","/ct-api/index?days"]);
+  await elements.scanArchive.click();
+  assert.match(elements.found.innerHTML,/<mark>example.test<\/mark>/);
+  assert.match(elements.coverage.textContent,/100 sampled entries/);
+  assert.equal(calls.at(-1),"/ct-api/history");
+  for await (const rows of ctx.ctIndex.batches()) assert.equal(rows.length,0);
+  console.log("CT interface logic and hosted date search passed");
 }

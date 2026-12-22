@@ -2001,7 +2001,7 @@ header .search:hover {
 }
 #collect summary,
 #clearSearchIndex,
-#scanRecent {
+#scanArchive, #scanRecent {
   color: var(--blue);
 }
 #collect p {
@@ -2020,6 +2020,11 @@ header .search:hover {
   gap: 10px;
   flex-wrap: wrap;
 }
+#archiveControls[hidden] { display: none; }
+#archiveControls { margin-top: 10px; font-size: var(--secondary); }
+#archiveDate { min-width: 160px; font: inherit; }
+#archiveHint { font-size: var(--secondary); }
+#scanArchive[hidden] { display: none; }
 #rangeFields label {
   flex: 1;
   font-size: var(--secondary);

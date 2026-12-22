@@ -119,31 +119,30 @@ async function test() {
   vm.runInContext(fs.readFileSync("web/ct-reader.js", "utf8"), browser);
   vm.runInContext(source, browser);
   const index = browser.certificateIndex();
-  const sync = (history) =>
+  const sync = () =>
     browser.syncStartupIndex(
       index,
       () => {},
       new AbortController().signal,
-      history,
     );
-  await sync(false);
+  await sync();
   assert.deepEqual(downloaded, [String(now)]);
-  await sync(true);
-  await sync(true);
-  assert.deepEqual(downloaded, [String(now), String(base)]);
-  for await (const rows of index.batches()) assert.equal(rows.length, 3);
+  await sync();
+  await sync();
+  assert.deepEqual(downloaded, [String(now)]);
+  for await (const rows of index.batches()) assert.equal(rows.length, 2);
   await index.prune(now);
   assert.deepEqual([...(await index.synced())], [String(now)]);
   for await (const rows of index.batches())
     assert.deepEqual(Array.from(rows, row => row.Index), [1, now]);
   await index.save({ raw: { log_id: "log" } }, [{ Index: 1 }]);
-  await sync(true);
+  await sync();
   await index.prune(now + 1);
   for await (const rows of index.batches())
     assert.deepEqual(Array.from(rows, row => row.Index), [1]);
   await index.clear();
-  await sync(true);
-  assert.equal(downloaded.length, 5);
+  await sync();
+  assert.equal(downloaded.length, 2);
 
   const history = Array.from({ length: 168 }, (_, i) =>
     String(now - i * 3600000),
@@ -170,6 +169,6 @@ async function test() {
   assert.equal((await catalog()).snapshots.length, 168);
   assert.deepEqual((await catalog()).daily.log, [[base - 90 * 86400000, 7]]);
   assert.equal((await fetch("/ct-api/index?snapshot=" + old)).status, 404);
-  console.log("R2 snapshot publication, retention and browser catch-up passed");
+  console.log("R2 snapshot publication, retention and latest-only browser sync passed");
 }
 test();

@@ -112,6 +112,7 @@ func explorerRoutes(hosted bool) http.Handler {
 		})
 	}
 	collector := new(hostedCollector)
+	history := newIndexLimiter()
 	slots := make(chan struct{}, 12)
 	imports := make(chan struct{}, 2)
 	ui, err := fs.Sub(assets, "web")
@@ -129,6 +130,10 @@ func explorerRoutes(hosted bool) http.Handler {
 		w.Header().Set("X-CT-Build", buildRevision)
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if hosted && r.URL.Path == "/internal/backfill" && os.Getenv("CT_TLS_ONLY") != "true" {
+			history.serveBackfill(w, r)
+			return
+		}
 		if hosted && r.URL.Path == "/internal/collect" {
 			collector.ServeHTTP(w, r)
 			return

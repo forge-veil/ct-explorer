@@ -11,6 +11,7 @@
       <script src="ct-data.js"></script>
       <script src="ct-reader.js"></script>
       <script src="ct-tree.js"></script>
+      <script src="ct-match.js"></script>
       <script src="ct-navigation.js"></script>
       <script src="ct.js"></script>
       <script src="ct-measures.js"></script>
@@ -504,7 +505,7 @@
             </details>
             <details name="helpTopic">
               <summary>Search the index <kbd id="searchKeys">⇧⌘F</kbd></summary>
-              <p>Search checks the log directory and indexed entries. Try a domain or combine filters to narrow the results.</p>
+              <p>Search checks the log directory and indexed entries. On ct-explorer.app, choose a UTC sample day and press Enter to send a query to the server. Coverage is partial.</p>
               <code>dns:example.com</code>
               <code>issuer:"Let's Encrypt" type:precert</code>
               <code>operator:google argon 2026</code>
@@ -778,6 +779,18 @@
             </button>
           </div>
           <p id="searchScope">Certificate results cover indexed entries only. Log names come from the directory.</p>
+          <div class="scanActions" id="archiveControls" hidden>
+            <span class="findSelect">
+              <select id="archiveDate" aria-label="Search source and sample day in UTC">
+                <option value="">Local index</option>
+              </select>
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 4l4 4 4-4" />
+              </svg>
+            </span>
+            <button id="scanArchive" disabled>Search on server</button>
+            <small id="archiveHint">Choose a UTC day to search server samples.</small>
+          </div>
           <div id="filterTools">
             <div class="filterBar">
               <div

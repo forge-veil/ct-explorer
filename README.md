@@ -113,6 +113,19 @@ The collector stores metadata from public CT reads only. It publishes the catalo
 
 After deployment, check `https://ct-explorer.app/ct-api/index`. The `snapshots` array is empty until the first scheduled run completes. Its identifiers are UTC Unix timestamps in milliseconds, newest first. Check the Worker’s scheduled events for failures. Remove the cron schedule and redeploy to stop future collection. Disabling the GitHub deployment job alone does not stop a deployed schedule.
 
+### One-time historical samples
+
+Set the GitHub production environment variable `CT_BACKFILL_ENABLED` to `true` and deploy with CI. The next hourly Worker invocation wakes the `history-control-v1` Durable Object. It freezes the three calendar months before the current UTC day and the current usable log list, restricted to known bundled endpoints and log IDs. This uses the existing Explorer container class and private R2 binding. No new API credentials are required.
+
+The coordinator uses alarms, checkpoints its queue and stops when the queue empties. Setting the variable to `false` and redeploying pauses new batches. Re-enabling resumes the same queue. A completed run stays complete. The hourly job can wake a stalled queue. Stopping the cron alone does not cancel an active alarm.
+
+- Each batch targets 12 UTC hours for one log with up to 34 range probes plus a tree-size read and bounded retries. Up to three different operators run concurrently. A full run may keep a separate Go container active for days and incur container, Worker and R2 charges.
+- The sampler estimates positions from nearby timestamps and keeps up to 32 entries whose actual timestamps fall in each hour. Log order, short responses, unavailable shards and incomplete tiles can leave gaps. These samples cannot recreate past signed tree heads or establish complete issuance history.
+- Inspect `ct-history/v1/progress.json` or Worker events `history.progress`, `history.retry` and `history.complete`. `done` includes failed windows. Compare `hours` with `12 × done` for represented log-hours. `bytes` counts compressed sample payloads. After three failed attempts a window gets a record under `ct-history/v1/failures/`.
+- The archive lives under `ct-history/v1/days/`, separate from the rolling seven-day catalog. There is no automatic archive expiry or ongoing extension of the frozen window. Configure R2 lifecycle rules separately if required.
+
+Hosted Search requests available UTC days with `GET /ct-api/index?days`. An explicit date search sends terms and log scope via same-origin `POST /ct-api/history`, sharing the upload rate limiter. Each page scans the selected day's R2 objects and returns up to 40 matching summaries. Queries stay out of URLs, custom events and stored snapshots. Monitor R2 reads and Worker CPU before increasing coverage.
+
 ## Cloudflare bot check
 
 Deploy the updated browser assets first. In the **ct-explorer.app** zone, open **Security rules → Create rule → Custom rules**. Name the rule **CT Explorer browser check**, choose **Edit expression**, enter `(http.host eq "ct-explorer.app")`, and select **Managed Challenge**. Review any existing Skip rules and deploy the rule. Keep the default Challenge Passage duration. The zone rule is managed separately from Wrangler.

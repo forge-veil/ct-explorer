@@ -38,6 +38,15 @@ const headers = {
 };
 
 export async function readIndex(bucket, url) {
+  if (url.searchParams.has("days")) {
+    const [live, archive] = await Promise.all([bucket.get(catalog), bucket.get("ct-history/v1/progress.json")]);
+    const days = new Set();
+    if (live) for (const id of (await live.json()).snapshots)
+      days.add(new Date(+id).toISOString().slice(0,10));
+    if (archive) for (const [day, count] of Object.entries((await archive.json()).days || {}))
+      if (count) days.add(day);
+    return Response.json([...days].sort().reverse(), { headers });
+  }
   const id = url.searchParams.get("snapshot");
   if (id !== null && !/^\d{13}$/.test(id))
     return new Response("Invalid snapshot", { status: 400 });
