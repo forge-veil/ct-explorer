@@ -1,6 +1,7 @@
 import { readIndex } from "./snapshots.mjs";
 const site = "https://ct-explorer.app";
 const uploads = new Map([
+  ["/ct-api/website", ["application/json", 1024]],
   ["/ct-api/locate", ["application/json", 2 << 20]],
   ["/ct-api/decode", ["application/octet-stream", 8 << 20]],
 ]);
@@ -12,16 +13,50 @@ function reject(status, message, headers = {}) {
   });
 }
 
+const lookupID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const operations = new Set(["website", "website-config", "locate", "entry", "head", "index", "decode"]);
+
 export async function route(request, env) {
+  const start = Date.now();
+  const path = new URL(request.url).pathname;
+  const api = path.startsWith("/ct-api/");
+  const operation = api ? path.split("/")[2] : "asset";
+  const requestId = crypto.randomUUID();
+  // A lookup can span several requests. The browser ID is only a grouping
+  // hint, never a credential or rate-limit key. Always mint the request ID here.
+  const candidate = request.headers.get("X-CT-Lookup-ID");
+  const lookupId = lookupID.test(candidate) ? candidate : requestId;
+  const fields = { requestId, lookupId, operation: operations.has(operation) ? operation : api ? "other" : "asset" };
+  const report = (event, extra = {}) => console.log({ event, ...fields, ...extra });
+  const upstream = new Request(request);
+  upstream.headers.set("X-CT-Request-ID", requestId);
+  upstream.headers.set("X-CT-Lookup-ID", lookupId);
+  const response = await handle(upstream, env, report);
+  // Preserve streaming. This measures time to response headers, not proof completion.
+  if (api || !response.ok) {
+    report("request.response", { status: response.status, headersMs: Date.now() - start });
+  }
+  if (!api) return response;
+  const result = new Response(response.body, response);
+  result.headers.set("X-CT-Request-ID", requestId);
+  result.headers.set("X-CT-Lookup-ID", lookupId);
+  return result;
+}
+
+async function handle(request, env, report) {
+  function deny(status, reason, message) {
+    report("request.rejected", { status, reason });
+    return reject(status, message);
+  }
   const url = new URL(request.url);
   if (url.origin !== site)
-    return reject(403, "HTTPS required on ct-explorer.app.");
-  if (url.pathname.startsWith("/internal/")) return reject(404, "Not found.");
+    return deny(403, "origin", "HTTPS required on ct-explorer.app.");
+  if (url.pathname.startsWith("/internal/")) return deny(404, "internal", "Not found.");
   const { headers, method } = request;
   const origin = headers.get("Origin");
   const upload = uploads.get(url.pathname);
   if (upload ? method !== "POST" : !["GET", "HEAD"].includes(method))
-    return reject(405, "Unsupported method.");
+    return deny(405, "method", "Unsupported method.");
   if (url.pathname.startsWith("/ct-api/")) {
     const source = headers.get("Sec-Fetch-Site");
     if (
@@ -29,28 +64,71 @@ export async function route(request, env) {
       (upload && origin !== site) ||
       (source && source !== "same-origin" && source !== "none")
     )
-      return reject(403, "Use CT Explorer on ct-explorer.app.");
+      return deny(403, "cross_origin", "Use CT Explorer on ct-explorer.app.");
   }
   if (upload) {
     if (headers.get("Content-Type") !== upload[0])
-      return reject(415, "Unexpected upload type.");
+      return deny(415, "content_type", "Unexpected upload type.");
     if (Number(headers.get("Content-Length")) > upload[1])
-      return reject(413, "Upload too large.");
+      return deny(413, "size", "Upload too large.");
   }
-  const limiter = upload ? env.UPLOADS : env.READS;
+  const website = url.pathname === "/ct-api/website";
+  const limiter = website ? env.SITE_READS : upload ? env.UPLOADS : env.READS;
   const client = headers.get("CF-Connecting-IP") || "unknown";
   try {
     const { success } = await limiter.limit({
       key: "ct-explorer.app:" + client,
     });
-    if (!success)
+    if (!success) {
+      report("rate_limit.rejected", { bucket: website ? "website" : upload ? "upload" : "read" });
       return reject(429, "Rate limit reached. Retry in one minute.", {
         "Retry-After": "60",
       });
+    }
+    if (website || url.pathname === "/ct-api/website-config") {
+      const start = Date.now();
+      function failed(reason, status = 403) {
+        const durationMs = Date.now() - start;
+        report("turnstile.failed", { reason, durationMs, status });
+        return reject(status, status === 403 ? "Website check failed. Retry the lookup."
+          : "Website lookup unavailable. Use Certificate to upload or paste a PEM chain.",
+          reason === "configuration" || reason === "token" ? {} : { "X-CT-Turnstile": "Failed," + durationMs });
+      }
+      if (!env.TURNSTILE_SITE_KEY || !env.TURNSTILE_SECRET_KEY || !env.WEBSITE)
+        return failed("configuration", 503);
+      if (!website)
+        return Response.json({ sitekey: env.TURNSTILE_SITE_KEY }, { headers: { "Cache-Control": "no-store" } });
+      const token = headers.get("X-Website-Token");
+      if (!token || token.length > 2048) return failed("token");
+      let check;
+      try {
+        const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+          method: "POST",
+          body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token, remoteip: client }),
+          redirect: "error",
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) return failed("upstream", 503);
+        check = await response.json();
+      } catch {
+        return failed("unavailable", 503);
+      }
+      if (check?.success !== true) return failed("invalid");
+      if (check.action !== "website") return failed("action");
+      if (check.hostname !== url.hostname) return failed("hostname");
+      const durationMs = Date.now() - start;
+      report("turnstile.passed", { durationMs });
+      headers.delete("X-Website-Token");
+      const result = await env.WEBSITE.getByName("website").fetch(request);
+      const copy = new Response(result.body, result);
+      copy.headers.set("X-CT-Turnstile", "Passed," + durationMs);
+      return copy;
+    }
     if (url.pathname === "/ct-api/index" && env.CT_INDEX)
       return await readIndex(env.CT_INDEX, url);
     return await env.EXPLORER.getByName("production").fetch(request);
   } catch {
+    report("request.failed", { status: 503 });
     return reject(503, "CT Explorer is temporarily unavailable.", {
       "Retry-After": "10",
     });

@@ -38,7 +38,8 @@ func (c *hostedCollector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.id = id
 		c.batch = &startupSnapshot{running: true, byteLimit: 8 << 20}
 		go func(batch *startupSnapshot) {
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+			ctx := context.WithValue(context.Background(), loggerKey{}, hostedLog.With("jobId", strconv.FormatInt(id, 10)))
+			ctx, cancel := context.WithTimeout(ctx, 8*time.Minute)
 			defer cancel()
 			batch.run(ctx, 32)
 		}(c.batch)
@@ -61,6 +62,6 @@ func (c *hostedCollector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"total": batch.total, "done": batch.done, "failed": batch.failed,
-		"records": batch.records, "pages": batch.pages, "heads": batch.heads,
+		"records": batch.records, "pages": batch.pages, "heads": batch.heads, "missed": batch.missed,
 	})
 }

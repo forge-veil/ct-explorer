@@ -73,8 +73,9 @@ function tourIllustration(scene, dark, operator = "") {
         rect(45, 55, 328, 34, 9, bar) +
         focus(49, 58, 89, 28) +
         label(73, 77, "Expiry", 14, 600, accent) +
-        text(164, 77, "Changes") +
-        text(276, 77, "Analytics") +
+        text(145, 77, "Activity") +
+        text(218, 77, "Changes") +
+        text(295, 77, "Analytics") +
         text(193, 111, "Jan") +
         text(275, 111, "Jul") +
         text(345, 111, "Dec") +
@@ -143,14 +144,47 @@ function tourIllustration(scene, dark, operator = "") {
     case "locate":
       art =
         title("Locate certificate") +
-        focus(48, 60, 322, 45) +
-        certificate(61, 68, 0.8) +
-        label(106, 87, "example.com.pem", 15, 550) +
-        text(52, 127, "Embedded SCT") +
-        dot(64, 151, 9, "#148a50") +
-        path("M60 151l3 3 5-6", "#fff", 2) +
-        label(82, 156, "Inclusion verified", 14, 560) +
-        label(284, 156, "View proof", 13, 550, accent);
+        rect(47, 55, 326, 28, 14, bar) +
+        rect(49, 57, 98, 24, 12, paper) +
+        label(70, 74, "Website", 13, 600, accent) +
+        text(178, 74, "Certificate") +
+        text(287, 74, "Leaf hash") +
+        text(50, 103, "Hostname") +
+        focus(48, 110, 322, 31, 8) +
+        path("M64 125h18m-9-9a9 9 0 1 0 .1 0m0 0q-8 9 0 18q8-9 0-18", muted, 1.4) +
+        label(93, 131, "example.com", 14, 530) +
+        rect(276, 151, 95, 25, 13, "#0867cf") +
+        label(302, 168, "Locate", 13, 600, "#fff");
+      break;
+    case "sightings":
+      art =
+        title("Certificate sightings") +
+        label(48, 69, "example.com", 16, 600) +
+        text(48, 87, "2 of 2 timestamps verified") +
+        path("M58 111v42", line, 2) +
+        ["Maple 2027 H1", "Cedar 2027"].map((name, i) => {
+          const y = 112 + i * 40;
+          return dot(58, y, 9, "#148a50") +
+            path("M54 " + y + "l3 3 5-6", "#fff", 2) +
+            label(77, y, name, 13, 600) +
+            text(77, y + 16, i ? "Entry #908" : "Entry #42") +
+            (i ? "" : focus(258, y - 12, 112, 29)) +
+            label(272, y + 7, "View proof ›", 13, 550, accent);
+        }).join("");
+      break;
+    case "chain":
+      art =
+        title("Certificate details") +
+        rect(46, 55, 328, 119, 9, bar) +
+        path("M70 91v19h18m14 16v19h18", muted, 1.3) +
+        certificate(59, 65, .6) +
+        label(92, 81, "Example Root CA", 14, 550) +
+        text(278, 81, "Trusted root") +
+        certificate(91, 100, .6) +
+        label(124, 116, "Example Issuing CA", 14, 550) +
+        focus(118, 130, 244, 33) +
+        certificate(124, 136, .6) +
+        label(156, 151, "example.com", 14, 600, accent);
       break;
     case "analytics":
       art =
@@ -236,11 +270,13 @@ function tourSpotlight(dialog) {
   const selectors = {
     welcome: ["header h1", "header"],
     logs: ['#operators [aria-pressed="true"]', "#sidebar"],
-    views: ["#windows, #events"],
+    views: ["#windows, #activity, #events"],
     entry: ["#indices"],
     tree: ['#entry [data-tab="Tree"]', "#browse .entryTitle", "#detail"],
     search: ["#query"],
     locate: ["#openLocate"],
+    sightings: ["#openLocate"],
+    chain: ["#openLocate"],
     analytics: ["#analytics"],
   };
   let scene, observer, resize, frame, saved;
@@ -364,57 +400,71 @@ function tourSpotlight(dialog) {
       "welcome",
       "Welcome",
       "What is Certificate Transparency?",
-      "Certificate Transparency (CT) is a public record of website certificates. It helps site owners spot certificates issued for their domains.",
-      "Follow example.com through a log. Click the highlighted area, the illustration, or use the arrow keys.",
+      "Certificate Transparency (CT) lets anyone see certificates issued for a domain. A site owner can spot an issuance they didn’t expect.",
+      "Follow a fictional example.com certificate. Click the picture or highlight to continue, or use the arrow keys.",
     ],
     [
       "logs",
       "Directory",
       "Who runs a log?",
-      "An operator runs one or more public logs. Each log is append-only. New records go at the end, and earlier entries stay in place.",
-      "Pick an operator and select a log. “Usable only” shows logs Chrome accepts for new submissions.",
+      "An operator runs one or more logs. Each log grows by adding entries at the end. Earlier entries keep their positions.",
+      "Choose an operator to see its logs. The Usable only filter shows logs Chrome accepts for new submissions.",
     ],
     [
       "views",
-      "Expiry and Changes",
-      "Which log covers this certificate?",
-      "Our example expires in March 2027. The first bar covers January through June, so that log’s expiry window fits.",
-      "Expiry shows the dates a log covers. Changes shows its latest recorded state change.",
+      "Log views",
+      "Which log fits our certificate?",
+      "Our certificate expires in March 2027. Maple’s first log covers January through June, so its expiry window fits.",
+      "Use Expiry to compare windows, Activity to see how fast logs grow and Changes to check the latest state change.",
     ],
     [
       "entry",
       "Entries",
-      "Open entry #42",
-      "Choose a row in Entries. Our precertificate is an early version a certificate authority submits before signing the final certificate.",
-      "Entries start at zero. Type 42 in the # field to jump there. Open Details for the issuer and serial number.",
+      "Meet entry #42",
+      "Maple recorded a precertificate for example.com before the issuer signed the final certificate. Its index, 42, is specific to this log.",
+      "Entries start at zero. Use the # field to jump to an index, then open Details for the issuer and serial number.",
     ],
     [
       "tree",
       "Merkle tree",
       "Follow the leaf to the root",
-      "Each square represents an entry, or leaf. Circles combine pairs of hashes into one root that summarizes the log at a particular size.",
-      "Open Tree and move toward Root. The blue path shows how #42 contributes to that root.",
+      "The square for #42 is a leaf. Each circle combines two hashes. The root summarizes the entire log at a particular size.",
+      "In Tree, move the slider toward Root. An inclusion proof uses the sibling hashes to reconstruct that root.",
     ],
     [
       "search",
       "Search",
-      "Find a name you recognize",
-      "Search looks through the log directory and entries indexed in this browser. A missing result can mean the entry hasn’t been indexed yet.",
-      "Open Search and type a domain or try dns:example.com. Highlights show why a result matched.",
+      "What does Search cover?",
+      "Search checks the log directory and indexed entries. A missing result can mean the certificate hasn’t been indexed yet.",
+      "Try dns:example.com. Highlights show what matched. To check a specific certificate beyond the index, use Locate.",
     ],
     [
       "locate",
       "Locate",
-      "Check a certificate you have",
-      "A signed certificate timestamp (SCT) is a log’s promise to include an entry. Locate can check that promise against a signed tree head.",
-      "Choose a certificate in Locate, then View proof. A proof confirms inclusion. It can’t tell you whether a site is safe.",
+      "Start with a hostname",
+      "In Locate, choose Website and enter example.com. The server retrieves the certificate chain and checks the embedded signed certificate timestamps (SCTs).",
+      "Each SCT is a log’s promise to include an entry. Follow the live requests, or choose Certificate to use a PEM file instead.",
+    ],
+    [
+      "sightings",
+      "Sightings",
+      "One certificate, two logs",
+      "Maple recorded our example at #42 and Cedar at #908. Each log has its own tree, so each sighting needs its own proof.",
+      "Choose View proof to see how the entry reaches a signed tree root. Verified inclusion doesn’t establish that a website is safe.",
+    ],
+    [
+      "chain",
+      "Certificate chain",
+      "Who signed the certificate?",
+      "From Sightings, choose Certificate. The website’s leaf sits below its issuer. The trusted root at the top comes from the lookup server’s trust store.",
+      "Select a row to inspect its names, dates and public key. This chain shows who signed what. The Merkle tree shows what was logged.",
     ],
     [
       "analytics",
       "Analytics",
-      "See the bigger picture",
-      "Observed shows reported log sizes. Estimated samples random entries on request. Indexed shows entries saved in this browser.",
-      "Open Analytics beside Changes. To replay this tour, use the compass beside the app title.",
+      "How much can we see?",
+      "Observed tracks reported log sizes. Estimated samples entries on request. Indexed describes the entries available in this browser.",
+      "Use the ⓘ beside Search for help with the current view. The compass beside the title replays this tour.",
     ],
   ];
   let step = 0;
@@ -452,7 +502,7 @@ function tourSpotlight(dialog) {
     }
     next.textContent = last ? "Done" : step ? "Next" : "Start tour";
     back.disabled = step === 0;
-    $("skipTour").textContent = last ? "Close" : "Skip tour";
+    $("skipTour").textContent = last ? "Open Help" : "Skip tour";
     if (!step && document.activeElement === back) next.focus();
     if (dialog.open) guide.move(scene);
   }
@@ -489,7 +539,10 @@ function tourSpotlight(dialog) {
   back.onclick = () => {
     if (step) draw(step - 1);
   };
-  $("skipTour").onclick = finish;
+  $("skipTour").onclick = () => {
+    finish();
+    if (step === pages.length - 1) $("helpButton").click();
+  };
   chapter.onchange = () => draw(Number(chapter.value));
   steps.onclick = (event) => {
     const button = event.target.closest("[data-tour]");

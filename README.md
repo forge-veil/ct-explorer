@@ -38,10 +38,18 @@ A static site can host downloads and documentation. Running the app requires the
 
 - **Expiry and Changes** show certificate expiry windows and the latest known log states. Switch from Usable to All states to include historical logs.
 - **Search** looks through the directory and locally indexed entries. Try `issuer:"Let's Encrypt" type:precert`. A missing result may reflect incomplete coverage.
-- **Locate** takes a certificate or leaf hash and checks inclusion against supported logs. An inclusion proof does not establish certificate trust.
+- **Locate** takes a website hostname, PEM chain, DER certificate or leaf hash and checks inclusion against supported logs. An inclusion proof does not establish certificate trust.
 - **Analytics** separates observed tree sizes, sampling estimates and indexed entries.
 
 See the [user guide](docs/guide.md) for export instructions, search syntax, data sources, privacy and verification limits.
+
+## Contributing
+
+See the [contributing guide](CONTRIBUTING.md) to report bugs, run the project locally and prepare a pull request.
+
+## Security
+
+Please report suspected vulnerabilities privately. The [security policy](SECURITY.md) explains how to reach the maintainers and what to include.
 
 ## Development
 
@@ -69,23 +77,35 @@ The bundled [Chrome log directory](https://www.gstatic.com/ct/log_list/v3/all_lo
 
 ## Public deployment
 
-The root `wrangler.jsonc` maps the Worker to `https://ct-explorer.app` as a Cloudflare Custom Domain. The Worker forwards to one named Container using the Durable Object Container API. The container starts with `CT_HOSTED=true`, outbound HTTPS for the approved CT destinations, no startup indexing and a five-minute idle timeout. The public service processes uploaded certificates and saved CT responses remotely. Never submit secrets.
+The root `wrangler.jsonc` maps the Worker to `https://ct-explorer.app` as a Cloudflare Custom Domain. The Worker routes website lookups and CT requests to separate named Containers using the Durable Object Container API. The container starts with `CT_HOSTED=true`, outbound HTTPS for the approved CT destinations, no startup indexing and a five-minute idle timeout. The public service processes uploaded certificates and saved CT responses remotely. Never submit secrets.
 
 The Worker limits each client IP to 240 reads (including UI assets) and 12 combined Locate and file import requests per minute. Limits are approximate per Cloudflare location. Shared IPs share a quota. The server also bounds concurrent API calls and imports. The rate limits are not a spending cap.
 
 1. Enable R2, then confirm the target account has Workers Paid and the active `ct-explorer.app` zone. Check that the apex hostname is available for a Custom Domain. Do not remove existing DNS records without checking their use. Wrangler provisions the domain and certificate during deployment.
-2. In GitHub, restrict the `production` environment to `main`. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The CI deployment job reads them directly from `production` and checks for missing values before installing Wrangler. The token needs Workers R2 Storage write access for bucket provisioning plus Worker, Container and custom domain deployment permissions for this account and zone.
+2. In GitHub, restrict the `production` environment to `main`. Set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` as environment secrets. The CI deployment job reads them directly from `production` and checks for missing values before installing Wrangler. The token needs Workers R2 Storage write access for bucket provisioning plus Worker, Container and custom domain deployment permissions for this account and zone.
 3. Keep the repository variable `CLOUDFLARE_DEPLOY_ENABLED` unset for the first push. CI checks the local and hosted Docker modes and runs `wrangler deploy --dry-run` without production credentials.
 4. After CI passes, set `CLOUDFLARE_DEPLOY_ENABLED` to `true` and choose **Actions → CI → Run workflow** on `main`. Subsequent pushes to `main` will deploy after checks pass. Unsetting the variable stops future deployments but leaves the running service in place.
 5. Verify the homepage, `/ct-api/index`, live entry browsing and Locate using a public certificate. If a deployment fails, inspect the Actions logs before retrying.
 
+## Website lookup
+
+The native server accepts Website requests from loopback clients. The hosted Worker sends them to a separate Website container. Standard Docker port forwarding can use a non-loopback client address, so use the native executable for local Website checks. Certificate upload and paste work in all modes.
+
+For hosted lookup, create a [managed Turnstile widget](https://developers.cloudflare.com/turnstile/get-started/widget-management/dashboard/) for `ct-explorer.app`. Add `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` to the GitHub `production` environment. The public site key can also be an environment variable. Keep the secret key in Secrets. CI uploads both as Worker secrets alongside the code using [Wrangler deploy](https://developers.cloudflare.com/workers/wrangler/commands/workers/#deploy). Rotate them in GitHub and rerun CI on `main` to update the Worker. The site key is sent to browsers. The secret key is used only in the Worker. Website lookup fails closed when configuration is missing. Keep the existing zone challenge and verify that the Website form completes a lookup after deployment.
+
+The Worker limits website requests to five per IP per minute and checks the Turnstile hostname and action. The reader permits four concurrent lookups, caches up to 128 validated chains in memory for up to five minutes, and applies a five-second DNS and TLS deadline. It accepts DNS names only, validates every returned IP address, dials a numeric public destination on port 443 and verifies the original hostname. It sends no HTTP request to the destination. The website can see the connection and SNI. The public service can initiate TLS handshakes to public sites.
+
+Hosted Website lookups use [Cloudflare 1.1.1.1 for Families](https://developers.cloudflare.com/1.1.1.1/setup/) over HTTPS for malware, phishing and adult domain filtering. Turnstile screens the caller. The TLS container checks A and AAAA responses before dialing or returning a cached chain. A blocked address or resolver failure stops the lookup. There is no unfiltered fallback. Classification can miss new threats and can block legitimate sites. Local runs retain the system resolver. The policy applies to outbound website lookups only.
+
+After deployment, test a public hostname such as `example.com` and Cloudflare’s category test domains `malware.testcategory.com` and `nudity.testcategory.com`. Confirm the latter two are blocked before a TLS call in **All requests**.
+
 ## Persistent hosted index
 
-Cloudflare Cron invokes the Worker at 00:17, 06:17, 12:17 and 18:17 UTC. Each run asks the named container to sample up to 32 entries per usable bundled log using the existing per-operator limits. Static logs use the tail of the last complete tile. This is sampled coverage and can miss issuances between runs.
+Cloudflare Cron invokes the Worker at minute 17 of every hour UTC. Each run asks the named container to sample up to 32 entries per usable bundled log using the existing per-operator limits. Static logs use the tail of the last complete tile. This is sampled coverage and can miss issuances between runs.
 
 The `CT_INDEX` binding uses [Wrangler automatic provisioning](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning). Enable R2 in the deployment account before pushing. Keep the bucket private and retain the Worker and binding names across deployments. For an existing dedicated bucket, specify its `bucket_name` in `wrangler.jsonc` instead. The Worker uses its binding at runtime and needs no S3 access keys.
 
-The collector stores metadata from public CT reads only. It publishes the catalog after the data write and retains 28 successful batches. A failed or empty run leaves the previous catalog available. Logs that fail individually are counted in `failed`. The bucket is independent of the container lifetime. User searches, uploaded files, raw certificate bytes and Locate inputs do not enter the snapshots.
+The collector stores metadata from public CT reads only. It publishes the catalog after the data write and retains 168 successful hourly batches. A failed or empty run leaves the previous catalog available. Logs that fail individually are counted in `failed`. The bucket is independent of the container lifetime. User searches, uploaded files, raw certificate bytes and Locate inputs do not enter the snapshots.
 
 After deployment, check `https://ct-explorer.app/ct-api/index`. The `snapshots` array is empty until the first scheduled run completes. Its identifiers are UTC Unix timestamps in milliseconds, newest first. Check the Worker’s scheduled events for failures. Remove the cron schedule and redeploy to stop future collection. Disabling the GitHub deployment job alone does not stop a deployed schedule.
 
@@ -99,6 +119,17 @@ Verify in a new private window by loading the homepage and browsing a log. Check
 
 ## Worker observability
 
-After deployment, open **Workers & Pages → ct-explorer → Observability**. Invocation logs are sampled at 10% and traces at 1%. Filter by HTTP status to investigate errors or rate limits. Search logs for `CT snapshot published` to see sampled indexing completions and their record and failed-log counts. For the latest successful snapshot, use `/ct-api/index`; sampling can omit individual runs.
+After deployment, open **Workers & Pages → ct-explorer → Observability → Logs**. In the hosted app, choose **Locate → All requests → Copy** beside Lookup ID. Search the logs for the copied UUID across Worker and container records. Expand the time range if needed. Each lookup groups multiple requests under `lookupId`. The Worker generates a separate `requestId` per request and returns it in `X-CT-Request-ID`. The browser supplies the grouping ID. Never use it as proof of identity.
 
-Adjust the two sampling rates in `wrangler.jsonc` to change event volume. Challenges served by the zone firewall are visible in **Security Events**.
+| Investigate | Events and fields |
+| --- | --- |
+| Edge decisions | `request.rejected`, `rate_limit.rejected`, `turnstile.failed`, `turnstile.passed`. Check `reason`, `bucket` and `durationMs`. |
+| Traffic and failures | `request.response` includes HTTP status and `headersMs`. Check `request.failed`, `container.rejected` or `container.response` for failures and total container time. |
+| Website | `website.completed` includes `cached` and `chainLength`. Check `website.blocked` and `website.failed` for policy, resolver and TLS errors. |
+| Proofs | `lookup.call` gives the call kind, status and duration. Check `lookup.retry`, `proof.failed`, `proof.verified`, `lookup.failed` and `lookup.completed`. Read `outcome`, `verified` and `total` for the final result. A streamed HTTP 200 can still end in a block or failed proof. |
+| Log browsing | `ct.upstream` records call kind, status and duration. Status 0 means there was no HTTP response. |
+| Hourly index | Search by `jobId` for `index.retry`, `index.failed`, `snapshot.failed` and `snapshot.published`. Check records, failed logs, poll count and duration. |
+
+In `wrangler.jsonc`, invocation logging is configured at 100% and distributed tracing at 10%. Monitor volume and costs after launch. Sampling, platform limits, client disconnects and blocked requests can leave gaps. Zone firewall challenges that stop before the Worker appear in **Security Events**.
+
+Custom events exclude raw URLs, submitted hostnames, client addresses, credentials, tokens and certificate contents. Browser-only searches stay local. [Cloudflare automatic invocation logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) can include IP addresses, request headers and query parameters. Restrict access accordingly. [Container logs](https://developers.cloudflare.com/containers/faq/) inherit Worker observability.

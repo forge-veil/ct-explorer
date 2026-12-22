@@ -8,6 +8,7 @@ export default { fetch: route, scheduled: refresh };
 // One named instance shares the Go concurrency limits across callers.
 export class Explorer extends DurableObject {
   starting;
+  tlsOnly = false;
 
   constructor(ctx, env) {
     super(ctx, env);
@@ -45,6 +46,8 @@ export class Explorer extends DurableObject {
     const upstream = new Request(url, request);
     // Never pass browser credentials or client-supplied forwarding headers.
     const allowed = new Set([
+      "x-ct-request-id",
+      "x-ct-lookup-id",
       "origin",
       "content-type",
       "sec-fetch-site",
@@ -61,7 +64,7 @@ export class Explorer extends DurableObject {
       image: container.images.base,
       instance: "lite",
       enableInternet: true,
-      env: { CT_HOSTED: "true" },
+      env: this.tlsOnly ? { CT_HOSTED: "true", CT_TLS_ONLY: "true" } : { CT_HOSTED: "true" },
     });
     await container.setInactivityTimeout(300000);
     const port = container.getTcpPort(8080);
@@ -80,4 +83,9 @@ export class Explorer extends DurableObject {
     }
     throw new Error("CT Explorer startup timed out");
   }
+}
+
+// Separate instance, with only the TLS reader enabled in the Go process.
+export class Website extends Explorer {
+  tlsOnly = true;
 }

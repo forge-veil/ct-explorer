@@ -8,8 +8,15 @@ for (const name of ["query", "openLocate"]) {
   assert.ok(toolbar.includes('id="' + name + '"'));
   assert.equal(markup.split('id="' + name + '"').length, 2);
 }
-assert.doesNotMatch(markup, /id="locateHost"|data-mode="domain"/);
-const elements = {};
+assert.match(markup, /data-mode="website" aria-pressed="true"/);
+assert.ok(toolbar.indexOf('class="toolLens logTools"') < toolbar.indexOf('id="openLocate"'));
+assert.ok(toolbar.indexOf('id="openLocate"') < toolbar.indexOf('id="query"'));
+assert.ok(toolbar.indexOf('id="query"') < toolbar.indexOf('id="helpButton"'));
+assert.ok(toolbar.includes("<span>Locate</span>"));
+assert.ok(toolbar.includes("Locate by website, certificate or leaf hash"));
+assert.match(toolbar, /Search<small>Indexed only/);
+assert.match(markup, /id="searchScope">Certificate results cover indexed entries only/);
+const elements = { certificateDrawer: { hidden: true } };
 const document = {
   addEventListener(k, cb) {
     this[k] = cb;
@@ -72,6 +79,8 @@ const document = {
 const ctx = vm.createContext({
   document,
   URL,
+  Response,
+  performance, setInterval, clearInterval,
   innerWidth: 1330,
   innerHeight: 880,
   matchMedia: () => ({ matches: false }),
@@ -84,7 +93,7 @@ const ctx = vm.createContext({
   crypto: require("node:crypto").webcrypto,
   atob,
   btoa,
-  TextEncoder,
+  TextEncoder, TextDecoder, ReadableStream,
   assert,
 });
 for (const f of [
@@ -390,6 +399,22 @@ async function run() {
     await localMerkleHash(0, 3, hashes),
     "e82e60563e73c2b66463745595aa986cd9a5a7e46e52cf2c832144c791f12e7b",
   );
+  const base64Hash = hex => btoa(String.fromCharCode(...hex.match(/../g).map(pair => parseInt(pair, 16))));
+  const replay = {
+    Index: 1, Size: 3,
+    Leaf: base64Hash(hashes.get(1).record.LeafHash),
+    Path: [0, 2].map(i => base64Hash(hashes.get(i).record.LeafHash)),
+    Root: base64Hash(await localMerkleHash(0, 3, hashes)),
+  };
+  const merges = await proofMerges(replay, merkleSteps(1, 3));
+  assert.equal(merges[0].siblingLeft, true);
+  assert.equal(merges[1].siblingLeft, false);
+  assert.equal(merges[1].parent, await localMerkleHash(0, 3, hashes));
+  assert.match(proofChecks(replay), /2 sibling hashes/);
+  assert.doesNotMatch(proofChecks(replay), /Signed timestamp verified/);
+  assert.match(proofChecks({ ...replay, SCTVerified: true }), /Signed timestamp verified/);
+  assert.match(proofChecks({ Index: 0, Size: 1, Path: [] }), /one entry/);
+  assert.match(proofProblem("Log returned HTTP 429"), /rate limiting/);
   hashes.delete(1);
   assert.equal(await localMerkleHash(0, 3, hashes), null);
   assert.equal(await localMerkleHash(0, 2, hashes), null);
@@ -549,7 +574,7 @@ async function run() {
   await settle();
   assert.equal(requests.length, before + 1);
   assert.equal($("index").value, "1300");
-  for (const mode of ["events", "windows"]) {
+  for (const mode of ["activity", "events", "windows"]) {
     $(mode).click();
     assert.ok(!$("indices").hidden);
     assert.match($("entry").innerHTML, /Certificate #1300/);
@@ -601,6 +626,59 @@ async function run() {
   const measuredLog = logs.find(
     (l) => l.state === "usable" && l.kind === "RFC 6962",
   );
+  const end = Date.now();
+  const runAt = (hoursAgo, size) => {
+    const at = end - hoursAgo * 3600000;
+    return { id: String(at), heads: { [measuredLog.raw.log_id]: { at, size } } };
+  };
+  ctMeasures.setHeadHistory([runAt(4, 1), runAt(3, 5), runAt(1, 10), runAt(0, 10)]);
+  const series = ctMeasures.activitySeries(measuredLog.raw.log_id, end);
+  assert.equal(series.measured, 2);
+  assert.equal(series.health, "Quiet");
+  assert.equal(series.added, 4);
+  assert.equal(series.bars[22], null);
+  assert.equal(series.bars[23].count, 0);
+  assert.equal(series.latest.size, 10);
+  const activityCell = {};
+  const activityRow = {
+    dataset: { log: measuredLog.raw.log_id },
+    firstElementChild: { textContent: measuredLog.raw.description },
+    querySelector: () => activityCell,
+    querySelectorAll: () => [],
+    setAttribute(key, value) { this[key] = value; },
+  };
+  $("rows").querySelectorAll = (selector) =>
+    selector === ".row[data-log]" ? [activityRow] : [];
+  $("activity").click();
+  assert.match($("rows").innerHTML, /Last 24h/);
+  assert.match(activityCell.innerHTML, /[+]4 ·/);
+  assert.match(activityRow["aria-label"], /2 of 24 hours observed/);
+  ctMeasures.setHeadHistory(Array.from({ length: 25 }, (_, i) => runAt(24 - i, i)));
+  assert.match(activityRow["aria-label"], /24 of 24 hours observed/);
+  assert.match(activityCell.innerHTML, /Growing/);
+  ctMeasures.openActivity(activityRow, "23");
+  assert.match($("activityChecks").innerHTML, /checkedInterval/);
+  assert.equal($("activityDetails").open, true);
+  $("closeActivity").click();
+  const day = 86400000;
+  const today = Math.floor(end / day) * day;
+  const daily = Array.from({ length: 32 }, (_, i) => [today - (32 - i) * day + 1000, i]);
+  ctMeasures.setHeadHistory([runAt(0, 32)], { [measuredLog.raw.log_id]: daily }, [measuredLog.raw.log_id]);
+  assert.match(activityCell.innerHTML, /Check failed/);
+  const originalAxis = $("rows").querySelector;
+  $("rows").querySelector = () => ({});
+  const changePeriod = value => $("rows").change({ target: { id: "activityRange", value } });
+  changePeriod("7");
+  assert.match(activityRow["aria-label"], /7 of 7 days observed/);
+  changePeriod("30");
+  assert.match(activityRow["aria-label"], /30 of 30 days observed/);
+  changePeriod("365");
+  assert.match(activityRow["aria-label"], /31 of 365 days observed/);
+  changePeriod("24");
+  $("rows").querySelector = originalAxis;
+  $("rows").querySelectorAll = () => [];
+  await $("analytics").click();
+  ctMeasures.setHeadHistory([]);
   ctMeasures.ingest({
     [measuredLog.raw.log_id]: { at: 100000, size: 1234000 },
   });
@@ -713,6 +791,39 @@ async function run() {
   };
   await ctIndex.save(selectedLog, [sample, sample]);
   await ctIndex.save(other, [{ ...sample, Names: ["other.test"] }]);
+  const same = await ctIndex.sightings(sample);
+  assert.equal(same.length, 2);
+  const sightingsPreview = await sightingSummary(selectedLog, sample);
+  assert.equal(sightingsPreview.preview, "2 entries in 2 logs");
+  const single = await sightingSummary(selectedLog, { ...sample, Fingerprint: "unique" });
+  assert.equal(single.preview, "1 known log");
+  const finalRecord = { ...sample, LeafHash: "ab".repeat(32), IssuanceHash: "signed-fields" };
+  const related = { ...finalRecord, Index: 130, Kind: "Precertificate", Fingerprint: "prec", log: other.raw.log_id };
+  const unrelated = { ...related, Index: 131, IssuanceHash: "different" };
+  const matches = matchingSightings(finalRecord, selectedLog, null, [...same, related, unrelated, related]);
+  assert.equal(matches.length, 3);
+  assert.equal(matches.filter(m => m.selected).length, 1);
+  assert.equal(matches.filter(m => !m.exact).length, 1);
+  assert.ok(matches.every(m => !m.proof));
+  const sightingList = $("sightingList");
+  document.createElement = () => ({ isConnected: true });
+  sightingList.replaceChildren = () => {};
+  await openSightings(selectedLog, finalRecord, null);
+  assert.equal($("sightingStatus").textContent, "2 entries across 2 logs");
+  assert.match(sightingList.innerHTML, /Verify inclusion/);
+  assert.match(sightingList.innerHTML, /aria-current="true"/);
+  assert.match(sightingTime("2026-12-21T00:00:00.100Z", "2026-12-20T23:59:59.900Z"), /[+]200 ms/);
+  assert.match(sightingTime(sample.Until, sample.Until), /Same time/);
+  const verifiedRecord = { ...related, LeafHash: "leaf" };
+  rememberSightings([{ LogID: other.raw.log_id, Entry: verifiedRecord, Proof: { Size: 200 } }]);
+  $("certificateSightings").close();
+  await openSightings(selectedLog, finalRecord, null);
+  assert.match(sightingList.innerHTML, /Matching signed fields/);
+  assert.match(sightingList.innerHTML, /View proof/);
+  assert.equal($("proofCount").textContent, "1 of 3 inclusions verified");
+  $("certificateSightings").close();
+  verifiedSightings.clear();
+  delete document.createElement;
   for await (const rows of ctIndex.batches(selectedLog.raw.log_id)) {
     assert.equal(rows.length, 1);
     assert.ok(!("DER" in rows[0]) && !("Leaf" in rows[0]));
@@ -753,6 +864,14 @@ async function run() {
     bottom: 40,
   });
   $("hint").showPopover();
+  assert.equal($("aboutApp").hidden, true);
+  $("showAbout").click();
+  assert.equal($("helpTopics").hidden, true);
+  assert.equal($("aboutApp").hidden, false);
+  assert.equal($("aboutDirectory").textContent, $("summary").textContent);
+  assert.match($("aboutCoverage").textContent, /logs · .* operators/);
+  $("showHelp").click();
+  assert.equal($("helpTopics").hidden, false);
   assert.equal($("hint").style["--help-tip"], "23px");
   assert.equal($("hint").style["--help-top"], "52px");
   $("query").click();
@@ -1073,12 +1192,185 @@ async function run() {
   $("clearCert").click();
   assert.ok($("certificateText").hidden);
   const modes = $("locateModes");
-  modes.children = ["certificate", "hash"].map((mode) => ({
+  modes.children = ["website", "certificate", "hash"].map((mode) => ({
     dataset: { mode },
     setAttribute() {},
   }));
   const switchTo = (i) =>
     modes.onclick({ target: { closest: () => modes.children[i] } });
+  assert.match($("lookupSteps").innerHTML, /Website.*[\s\S]*TLS chain[\s\S]*CT logs[\s\S]*Sightings/);
+  assert.equal($("lookupSteps").hidden, true);
+  $("websiteName").value = "https://example.com/private";
+  await $("runLocate").click();
+  assert.match($("locateStatus").textContent, /hostname/);
+  const pemChain = btoa("-----BEGIN CERTIFICATE-----");
+  const websiteCalls = [];
+  const member = CommonName => ({
+    Subject: { CommonName }, Issuer: { CommonName: "issuer" },
+    From: "2025-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z",
+  });
+  fetch = async (path, options) => {
+    websiteCalls.push(path);
+    if (path === "/ct-api/website") {
+      assert.equal(JSON.parse(options.body).Host, "example.com");
+      return Response.json({ Host: "example.com", Certificate: pemChain,
+        Certificates: [member("example.com"), member("issuer")],
+        TrustAnchor: member("Local root"), Calls: [
+        { Method: "GET", Target: "https://family.cloudflare-dns.com/dns-query?name=example.com&type=A", StartMS: 0, DurationMS: 10, Status: "200" },
+        { Method: "DNS", Target: "example.com.", StartMS: 0, DurationMS: 24, Status: "Resolved" },
+        { Method: "TLS", Target: "example.com:443", StartMS: 24, DurationMS: 135, Status: "Verified" },
+      ], Subjects: ["CN=example.com", "CN=issuer"], Retrieved: new Date().toISOString() });
+    }
+    assert.equal(JSON.parse(options.body).Certificate, pemChain);
+    return Response.json({ Subject: "CN=example.com", Calls: [
+      { Method: "GET", Target: "https://log.example/ct/v1/get-sth", StartMS: 2, DurationMS: 35, Status: "429" },
+    ], Results: [{ Error: "Unavailable", LogID: "missing" }] });
+  };
+  $("websiteName").value = "Example.com";
+  await $("runLocate").click();
+  assert.deepEqual(websiteCalls, ["/ct-api/website", "/ct-api/locate"]);
+  assert.match($("chainCertificate").innerHTML, /Local root[\s\S]*Trusted root[\s\S]*issuer[\s\S]*example.com/);
+  assert.match($("certificateFields").innerHTML, /Leaf certificate/);
+  $("chainCertificate").onchange({target: { value: "2", closest: () => null }});
+  assert.match($("certificateFields").innerHTML, /Local root[\s\S]*Server trust anchor/);
+  assert.ok($("websiteChain").innerHTML.includes(pemChain));
+  assert.match($("websiteChain").innerHTML, /Save PEM chain/);
+  const traceHTML = $("activityRows").innerHTML;
+  assert.match(traceHTML, /DNS filter · A/);
+  assert.match(traceHTML, /DNS example.com/);
+  assert.match(traceHTML, /TLS example.com:443/);
+  assert.match(traceHTML, /135 ms/);
+  assert.match(traceHTML, /GET https:\/\/log.example\/ct\/v1\/get-sth/);
+  assert.match(traceHTML, /429/);
+  assert.ok(!traceHTML.includes(pemChain));
+  assert.match($("activitySummary").textContent, /1 log request · Failed call/);
+  assert.match($("activityTime").textContent, /total/);
+  assert.equal($("lookupSteps")["data-step"], "website-results-false");
+  assert.equal($("activityRows").hidden, true);
+  $("toggleRequests").click();
+  assert.equal($("activityRows").hidden, false);
+  assert.equal($("requestLabel").textContent, "Show sightings");
+  $("lookupBack").click();
+  assert.equal($("activityRows").hidden, true);
+  assert.equal($("lookupBack").hidden, false);
+  $("lookupBack").click();
+  assert.equal($("lookupBack").hidden, true);
+  assert.equal($("locateInputs").hidden, false);
+  assert.equal($("websiteName").value, "Example.com");
+  switchTo(1);
+  assert.doesNotMatch($("lookupSteps").innerHTML, /TLS chain/);
+  const upload = new TextEncoder().encode(atob(pemChain));
+  $("certificateFile").files = [{
+    name: "chain.pem", size: upload.length, arrayBuffer: async () => upload.buffer,
+  }];
+  $("certificateFile").onchange();
+  await $("runLocate").click();
+  assert.deepEqual(websiteCalls.slice(2), ["/ct-api/locate"]);
+  assert.match($("activityRows").innerHTML, /POST .*locate/);
+  assert.doesNotMatch($("activityRows").innerHTML, /TLS handshake|website|BEGIN CERTIFICATE/);
+  $("lookupBack").click();
+  let pipe;
+  const utf8 = new TextEncoder();
+  fetch = async (path, options) => {
+    assert.equal(options.headers.Accept, "application/x-ndjson");
+    return new Response(new ReadableStream({start(c) { pipe = c; }}),
+      {headers: {"Content-Type": "application/x-ndjson"}});
+  };
+  const pending = $("runLocate").click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const call = { Method: "GET", Target: "https://ct.example/ct/v1/get-proof-by-hash", Status: "Running", StartMS: 0, DurationMS: 0 };
+  const wire = utf8.encode(JSON.stringify({ ID: 0, Call: call }) + "\n");
+  pipe.enqueue(wire.slice(0, 8));
+  pipe.enqueue(wire.slice(8));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal($("lookupActivity").hidden, false);
+  assert.equal($("locateInputs").hidden, true);
+  assert.equal($("activityStage").textContent, "Fetching the inclusion proof…");
+  assert.match($("activityRows").innerHTML, /Running/);
+  assert.equal($("lookupSteps").hidden, false);
+  assert.equal($("lookupSteps")["data-step"], "certificate-logs-false");
+  assert.equal($("callEndpoint").textContent, call.Target);
+  assert.equal($("callMethod").textContent, "GET");
+  assert.equal($("activityRows").hidden, true);
+  $("toggleRequests").click();
+  assert.equal($("requestLabel").textContent, "Live view");
+  assert.equal($("activityRows").hidden, false);
+  call.Status = "200";
+  call.DurationMS = 89;
+  const apple = {Subject: "SERIALNUMBER=C0806592,CN=apple.com,O=Apple Inc.,L=Cupertino",
+    CommonName: "apple.com", Organization: ["Apple Inc."], Calls: [call], Results: []};
+  const leafInfo = {
+    Subject: { CommonName: "apple.com", DistinguishedName: apple.Subject },
+    Issuer: { CommonName: "Example <CA>", DistinguishedName: "CN=Example <CA>" }, Serial: "deadbeef", DNS: ["apple.com", "www.apple.com"],
+    From: "2025-01-01T00:00:00Z", Until: "2026-01-01T00:00:00Z",
+    Fingerprint: "aa".repeat(32), PublicKey: "ECDSA · P-256", Version: 3,
+  };
+  apple.Certificates = [leafInfo, {...leafInfo, Subject: leafInfo.Issuer, IsCA: true, Serial: "f00d"}];
+  pipe.enqueue(utf8.encode(JSON.stringify({ ID: 0, Call: call }) + "\n" + JSON.stringify({Result: apple}) + "\n"));
+  pipe.close();
+  await pending;
+  assert.equal($("requestLabel").textContent, "Show sightings");
+  $("toggleRequests").click();
+  assert.equal($("lookupSteps")["data-step"], "certificate-results-false");
+  assert.equal($("lookupSubject").textContent, "apple.com");
+  assert.equal($("lookupOrganization").textContent, "Apple Inc.");
+  assert.doesNotMatch($("sightings").innerHTML, /SERIALNUMBER=C0806592/);
+  assert.match($("lookupSummary").textContent, /No embedded timestamps/);
+  assert.equal($("inspectCertificate").hidden, false);
+  $("inspectCertificate").click();
+  assert.equal($("certificateDrawer").hidden, false);
+  assert.equal($("chainPicker").hidden, false);
+  assert.match($("certificateFields").innerHTML, /SERIALNUMBER=C0806592/);
+  assert.match($("certificateFields").innerHTML, /Example &lt;CA&gt;/);
+  assert.match($("certificateFields").innerHTML, /ECDSA · P-256/);
+  assert.match($("certificateFields").innerHTML, /Alternative names · 2/);
+  assert.match($("chainCertificate").innerHTML, /data-depth="0"[\s\S]*Example &lt;CA&gt;[\s\S]*data-depth="1"[\s\S]*value="0" checked[\s\S]*apple.com/);
+  // Radio inputs bubble through the drawer before the selection changes.
+  const selectCertificate = value => {
+    const target = { value };
+    target.closest = selector => selector === "#certificateDrawer" ? $("certificateDrawer") : null;
+    for (const element of [target, $("chainPicker"), $("certificateDrawer"), $("locate")])
+      element.oninput?.({ target });
+    assert.equal($("certificateDrawer").hidden, false);
+    assert.equal($("lookupResults").hidden, false);
+    assert.equal($("locateInputs").hidden, true);
+    $("chainCertificate").onchange({ target });
+  };
+  selectCertificate("1");
+  assert.match($("certificateFields").innerHTML, /CA certificate/);
+  assert.match($("certificateFields").innerHTML, /f00d/);
+  assert.doesNotMatch($("certificateFields").innerHTML, /deadbeef/);
+  selectCertificate("0");
+  assert.match($("certificateFields").innerHTML, /deadbeef/);
+  $("locate").oncancel({preventDefault() {}});
+  assert.equal($("certificateDrawer").hidden, true);
+  assert.equal($("lookupResults").hidden, false);
+  assert.match($("activityRows").innerHTML, /89 ms/);
+  assert.doesNotMatch($("activityRows").innerHTML, /Running/);
+  $("lookupBack").click();
+  const cancelledLookup = $("runLocate").click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  $("cancelLookup").click();
+  pipe.close();
+  await cancelledLookup;
+  assert.equal($("lookupActivity").hidden, true);
+  assert.equal($("lookupSteps").hidden, true);
+  assert.equal($("lookupSteps")["data-step"], "certificate-source-false");
+  assert.equal($("certificateFile").files[0].name, "chain.pem");
+  switchTo(0);
+  fetch = async path => path === "/ct-api/website"
+    ? Response.json({ Host: "example.com", Certificate: pemChain, Certificates: [leafInfo],
+      Subjects: ["CN=example.com"], Retrieved: new Date().toISOString() })
+    : new Response("Unavailable", {status: 503});
+  await $("runLocate").click();
+  assert.match($("lookupSummary").textContent, /TLS chain retrieved/);
+  $("inspectCertificate").click();
+  assert.equal($("certificateDrawer").hidden, false);
+  assert.equal($("chainPicker").hidden, true);
+  assert.match($("certificateFields").innerHTML, /deadbeef/);
+  $("closeCertificate").click();
+  $("lookupBack").click();
+  switchTo(1);
   const packets = [];
   const targetLog = logs.find(
     (l) => l.kind === "RFC 6962" && l.state === "usable",
@@ -1092,7 +1384,8 @@ async function run() {
     assert.equal(url, "/ct-api/locate");
     assert.equal(options.mode, "same-origin");
     assert.equal(options.redirect, "error");
-    packets.push(JSON.parse(options.body));
+    const query = JSON.parse(options.body);
+    packets.push(query);
     return {
       ok: true,
       json: async () => ({
@@ -1110,7 +1403,7 @@ async function run() {
             LogID: targetLog.raw.log_id,
             Error: "Add the issuing certificate to resolve this RFC 6962 SCT.",
           },
-        ],
+        ].filter(result => !query.LogID || result.LogID === query.LogID && result.Proof),
       }),
     };
   };
@@ -1119,13 +1412,16 @@ async function run() {
   assert.equal(atob(packets[0].Certificate), "test certificate");
   assert.match($("sightings").innerHTML, /&lt;missing&gt;/);
   assert.equal($("lookupSubject").textContent, "*.google.com");
-  assert.equal($("lookupSummary").textContent, "1 of 3 log entries verified");
+  assert.equal($("lookupSummary").textContent, "1 of 3 embedded timestamps verified");
+  assert.equal($("lookupSummary").className, "");
   assert.ok($("locateInputs").hidden);
   assert.match($("sightings").innerHTML, /Test &lt;CA&gt;/);
   assert.match(
     $("sightings").innerHTML,
-    /View proof[\s\S]+Add issuer[\s\S]+Certificate fingerprint/,
+    /Add issuer[\s\S]+Certificate fingerprint/,
   );
+  assert.match($("lookupEntries").innerHTML, /View proof/);
+  assert.equal($("lookupTimeline").hidden, false);
   let issuerPicked = false;
   $("issuerFile").onclick = () => {
     issuerPicked = true;
@@ -1140,7 +1436,9 @@ async function run() {
   assert.equal($("certificateText").value, "test certificate");
   $("issuerFile").files = [];
 
-  switchTo(1);
+  switchTo(2);
+  assert.match($("lookupSteps").innerHTML, /Leaf hash/);
+  assert.doesNotMatch($("lookupSteps").innerHTML, /TLS chain/);
   $("locateLog").value = staticLog.raw.log_id;
   $("locateLog").onchange();
   assert.equal($("locateIndexLabel").hidden, false);
@@ -1151,11 +1449,24 @@ async function run() {
   $("locateLog").onchange();
   await $("runLocate").click();
   assert.equal($("lookupSummary").textContent, "Inclusion verified");
+  assert.equal($("lookupSummary").className, "allVerified");
   assert.equal(packets[1].Hash, "ab".repeat(32));
   assert.equal(packets[1].LogID, targetLog.raw.log_id);
-  $("sightings").onclick({
-    target: { closest: () => ({ dataset: { sighting: "0" } }) },
+  const locatedRow = $("lookupEntries").innerHTML.split("</li>").find(row => row.includes(">Located<"));
+  assert.ok(locatedRow.includes(targetLog.raw.description));
+  const visit = locatedRow.match(/data-visit="(\d+)"/)[1];
+  await $("lookupEntries").onclick({
+    target: { closest: selector => selector === "[data-visit]" ? { dataset: { visit } } : null },
   });
+  assert.match($("entry").innerHTML, /Back to Locate results/);
+  const savedTimeline = $("lookupEntries").innerHTML;
+  $("entry").onclick({
+    target: { closest: () => ({ classList: { contains: name => name === "showSightings" } }) },
+  });
+  assert.ok($("locate").open);
+  assert.equal($("lookupEntries").innerHTML, savedTimeline);
+  assert.equal(packets.length, 2);
+  $("locate").close();
   assert.equal(selectedLog, targetLog);
   assert.equal($("index").value, "1");
   assert.match($("entry").innerHTML, /Verified inclusion proof/);

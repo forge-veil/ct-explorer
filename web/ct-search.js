@@ -5,11 +5,15 @@ function certificateIndex() {
     completed = new Set();
   const db = new Promise((resolve) => {
     // Keep the original database name so existing certificate indexes survive upgrades.
-    const req = indexedDB.open("securitykit-ct", 2);
+    const req = indexedDB.open("securitykit-ct", 4);
     req.onupgradeneeded = ({ oldVersion }) => {
       if (oldVersion < 1)
         req.result.createObjectStore("entries", { keyPath: ["log", "Index"] });
-      req.result.createObjectStore("snapshots");
+      if (oldVersion < 2) req.result.createObjectStore("snapshots");
+      const entries = req.transaction.objectStore("entries");
+      if (oldVersion < 3) entries.createIndex("sampledAt", "sampledAt");
+      entries.createIndex("Fingerprint", "Fingerprint");
+      entries.createIndex("IssuanceHash", "IssuanceHash");
     };
     req.onsuccess = () => {
       req.result.onversionchange = () => req.result.close();
@@ -37,6 +41,21 @@ function certificateIndex() {
         await write(conn, (store) => rows.forEach((row) => store.put(row)));
       else for (const row of rows) memory.set(row.log + ":" + row.Index, row);
       analyticsView.changed();
+      globalThis.scheduleSightingRefresh?.();
+    },
+    async sightings(record) {
+      const conn = await db;
+      const fields = ["Fingerprint", "IssuanceHash"].filter(key => record[key]);
+      if (!conn)
+        return Array.from(memory.values()).filter(row =>
+          fields.some(key => row[key] === record[key]));
+      const store = conn.transaction("entries").objectStore("entries");
+      const matches = await Promise.all(fields.map(key => new Promise((resolve, reject) => {
+        const request = store.index(key).getAll(record[key]);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      })));
+      return matches.flat();
     },
     async synced() {
       const conn = await db;
@@ -50,26 +69,61 @@ function certificateIndex() {
         req.onerror = () => reject(req.error);
       });
     },
+    async prune(before) {
+      const conn = await db;
+      if (conn) {
+        await write(conn, (entries, snapshots) => {
+          snapshots.delete(IDBKeyRange.upperBound(String(before), true));
+          const expired = entries.index("sampledAt").openKeyCursor(
+            IDBKeyRange.upperBound(before, true),
+          );
+          expired.onsuccess = () => {
+            const cursor = expired.result;
+            if (!cursor) return;
+            entries.delete(cursor.primaryKey);
+            cursor.continue();
+          };
+        });
+      } else {
+        for (const [key, row] of memory)
+          if (row.sampledAt < before) memory.delete(key);
+        for (const id of completed)
+          if (Number(id) < before) completed.delete(id);
+      }
+    },
     async importBatch(id, pages, known, signal) {
       const conn = await db;
       if (signal.aborted) return;
+      const sampledAt = id ? Number(id) : Date.now();
       const rows = [];
       for (const page of pages) {
         if (!known.has(page.id)) continue;
         for (const { DER, Leaf, ...metadata } of page.rows)
-          rows.push({ ...metadata, log: page.id });
+          rows.push({ ...metadata, log: page.id, sampledAt });
       }
+      // Manual scans and legacy rows have no sampling time. Keep them, and
+      // keep the newest owner when several snapshots overlap.
+      const replace = (old) => !old || old.sampledAt < sampledAt;
       if (conn) {
         // A failed import must not leave a checkpoint for a partial batch.
         await write(conn, (entries, snapshots) => {
-          for (const row of rows) entries.put(row);
-          snapshots.put(true, id);
+          for (const row of rows) {
+            const existing = entries.get([row.log, row.Index]);
+            existing.onsuccess = () => {
+              if (replace(existing.result)) entries.put(row);
+            };
+          }
+          if (id) snapshots.put(true, id);
         });
       } else {
-        for (const row of rows) memory.set(row.log + ":" + row.Index, row);
-        completed.add(id);
+        for (const row of rows) {
+          const key = row.log + ":" + row.Index;
+          if (replace(memory.get(key))) memory.set(key, row);
+        }
+        if (id) completed.add(id);
       }
       analyticsView.changed();
+      globalThis.scheduleSightingRefresh?.();
     },
     async clear() {
       const conn = await db;
@@ -81,6 +135,7 @@ function certificateIndex() {
       completed.clear();
       memory.clear();
       analyticsView.changed(true);
+      globalThis.scheduleSightingRefresh?.();
     },
     async *batches(log) {
       const conn = await db;
@@ -164,6 +219,7 @@ async function collectEntries(log, start, end, signal, save) {
 async function syncStartupIndex(index, notify, signal, history = false) {
   let after = 0,
     notified = 0;
+  let pruned = false;
   const known = new Map(logs.map((l) => [l.raw.log_id, l]));
   while (!signal.aborted) {
     const response = await ctFetch("/ct-api/index?after=" + after, {
@@ -175,6 +231,7 @@ async function syncStartupIndex(index, notify, signal, history = false) {
     if (Array.isArray(state.snapshots)) {
       // Start with the newest sample and defer the rest until Search is opened.
       const ids = history ? state.snapshots : state.snapshots.slice(0, 1);
+      if (ids.length) await index.prune(Number(state.snapshots.at(-1)));
       const synced = await index.synced();
       const pending = ids.filter((id) => !synced.has(id));
       let changed = false;
@@ -197,11 +254,13 @@ async function syncStartupIndex(index, notify, signal, history = false) {
       if (!signal.aborted) notify(state, changed);
       return;
     }
-    for (const page of state.pages || []) {
-      if (signal.aborted) return;
-      const l = known.get(page.id);
-      if (l) await index.save(l, page.rows);
+    if (signal.aborted) return;
+    if (!pruned) {
+      await index.prune(Date.now() - 7 * 86400000);
+      pruned = true;
     }
+    if (state.pages?.length)
+      await index.importBatch(null, state.pages, known, signal);
     if (signal.aborted) return;
     if (!state.more) {
       notify(state, state.next > notified);
@@ -710,6 +769,13 @@ globalThis.ctIndex = certificateIndex();
   }
   const help = $("hint"),
     icon = $("helpButton");
+  function showAbout(about, focus = true) {
+    $("helpTopics").hidden = about;
+    $("aboutApp").hidden = !about;
+    if (focus) (about ? $("showHelp") : $("showAbout")).focus();
+  }
+  $("showHelp").onclick = () => showAbout(false);
+  $("showAbout").onclick = () => showAbout(true);
   let helping = false;
   function placeHelp() {
     if (!helping) return;
@@ -726,6 +792,10 @@ globalThis.ctIndex = certificateIndex();
   }
   help.onbeforetoggle = (event) => {
     helping = event.newState === "open";
+    if (helping) {
+      showAbout(false, false);
+      $("helpTopics").scrollTop = 0;
+    }
     icon.setAttribute("aria-expanded", String(helping));
     placeHelp();
   };
@@ -766,8 +836,8 @@ globalThis.ctIndex = certificateIndex();
     globalThis.navigator?.platform || globalThis.navigator?.userAgent || "",
   );
   const chord = mac ? "⇧⌘" : "Ctrl+Shift+";
-  $("query").title = "Search certificates and logs (" + chord + "F)";
-  $("openLocate").title = "Locate certificate (" + chord + "L)";
+  $("query").title = "Search indexed entries and the log directory (" + chord + "F)";
+  $("openLocate").title = "Locate by website, certificate or leaf hash (" + chord + "L)";
   $("searchKeys").textContent = chord + "F";
   $("locateKeys").textContent = chord + "L";
   document.addEventListener("keydown", (event) => {
@@ -871,18 +941,7 @@ globalThis.ctIndex = certificateIndex();
     if (!button) return;
     const { l, r } = hits[Number(button.dataset.hit)];
     dialog.close();
-    op = familyScope = $("query").value = $("kind").value = "";
-    if ($("state").value && $("state").value !== l.state)
-      $("state").value = l.state;
-    chosen = l.raw.name;
-    analyzing = false;
-    render();
-    if (r) {
-      $("entryFilter").value = "";
-      $("entryFilter").oninput();
-      $("numbers").go(r.Index);
-    }
-    revealDetail();
+    visitLogEntry(l, r);
   };
   ctIndex.db.then(
     (conn) =>
@@ -892,6 +951,8 @@ globalThis.ctIndex = certificateIndex();
   );
   const startup = new AbortController();
   function showSync(state, hasEntries) {
+    if (state.headHistory || state.missed)
+      ctMeasures.setHeadHistory(state.headHistory, state.daily, state.missed);
     if (state.heads) ctMeasures.ingest(state.heads);
     const note = $("startupNote");
     if (state.snapshots) {

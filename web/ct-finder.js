@@ -264,7 +264,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (
-    analyzing ||
+    analyzing || $("activityDetails").open || $("certificateSightings").open ||
     e.defaultPrevented ||
     e.altKey ||
     e.ctrlKey ||
@@ -356,6 +356,7 @@ $("visit").onclick = () => menu.hidePopover();
 try {
   const view = localStorage.getItem("ct.view");
   events = view === "events";
+  activityView = view === "activity";
 } catch {}
 // Set up both panes only after their handlers and restored view are ready.
 render();

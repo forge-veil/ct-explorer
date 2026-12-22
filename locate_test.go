@@ -117,6 +117,10 @@ func TestLocate(t *testing.T) {
 			}
 			ca := issue()
 			parsed, _ := x509.ParseCertificate(ca)
+			plain, err := findCertificate(context.Background(), locateRequest{Certificate: ca}, nil)
+			if err != nil || len(plain.Results) != 0 || len(plain.Certificates) != 1 || plain.Certificates[0].Serial != "1" || plain.Certificates[0].DNS[0] != "example.test" || plain.Certificates[0].PublicKey != "ECDSA · P-256" {
+				t.Fatal("missing standalone certificate fields", plain, err)
+			}
 			ext := []byte{}
 			if static {
 				ext = []byte{0, 0, 5, 0, 0, 0, 0, 1}
@@ -133,6 +137,12 @@ func TestLocate(t *testing.T) {
 			encoded, _ := asn1.Marshal(vec(vec(stamp)))
 			cert.ExtraExtensions = []pkix.Extension{{Id: sctOID, Value: encoded}}
 			final := issue()
+			finalLeaf := append(make([]byte, 11), vec(final)...)
+			finalLeaf = append(finalLeaf, 0, 0, 0, 0)
+			finalEntry, err := readEntry(finalLeaf, 0, true)
+			if err != nil || finalEntry.IssuanceHash == "" {
+				t.Fatal("missing final certificate issuance hash", err)
+			}
 			extra := append([]byte{0}, vec(ca)...)
 			extra = append(extra, 0, 0, 0)
 			h := tlog.RecordHash(leaf)
@@ -184,11 +194,27 @@ func TestLocate(t *testing.T) {
 			})
 			check := func(q locateRequest, success bool) {
 				t.Helper()
-				resp, err := findCertificate(context.Background(), q, map[string]ctLog{l.ID: l})
+				ctx, trace := withLookupTrace(context.Background())
+				resp, err := findCertificate(ctx, q, map[string]ctLog{l.ID: l})
+				calls := trace.snapshot()
+				if success && len(calls) < 3 {
+					t.Errorf("missing log requests: %+v", calls)
+				}
+				for i, call := range calls {
+					if call.Method != "GET" || call.Status != "200" || !strings.HasPrefix(call.Target, base) || call.DurationMS < 0 || i > 0 && call.StartMS < calls[i-1].StartMS {
+						t.Errorf("bad request trace: %+v", calls)
+					}
+				}
 				if err != nil || len(resp.Results) != 1 {
 					t.Fatal(err)
 				}
 				s := resp.Results[0]
+				if success && s.Proof != nil && s.Proof.SCTVerified != (len(q.Certificate) > 0) {
+					t.Fatal("unexpected SCT verification status")
+				}
+				if success && s.Entry != nil && s.Entry.Kind == "Precertificate" && s.Entry.IssuanceHash != finalEntry.IssuanceHash {
+					t.Fatal("precertificate and final certificate do not match")
+				}
 				if success && (s.Proof == nil || s.Entry.Index != 1 || s.Proof.Root != root) || !success && (s.Error == "" || s.Proof != nil) {
 					t.Fatalf("unexpected result %+v", s)
 				}
@@ -255,7 +281,12 @@ func TestLocate(t *testing.T) {
 			q.Issuer = ca
 			check(q, true)
 			block := func(b []byte) []byte { return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: b}) }
-			check(locateRequest{Certificate: append(block(final), block(ca)...)}, true)
+			bundle := locateRequest{Certificate: append(block(final), block(ca)...)}
+			check(bundle, true)
+			inspected, err := findCertificate(context.Background(), bundle, nil)
+			if err != nil || len(inspected.Certificates) != 2 || inspected.Certificates[0].Fingerprint != fmt.Sprintf("%x", sha256.Sum256(final)) || inspected.Certificates[1].Fingerprint != plain.Fingerprint {
+				t.Fatal("wrong certificate chain", err)
+			}
 			idx := int64(1)
 			check(locateRequest{Hash: fmt.Sprintf("%x", h[:]), LogID: l.ID, Index: &idx}, true)
 			badProof = true

@@ -20,6 +20,7 @@ type observedHead struct {
 
 // Completed pages are immutable. Each browser can catch up independently.
 type startupSnapshot struct {
+	missed                                    []string
 	byteLimit                                 int
 	heads                                     map[string]observedHead
 	mu                                        sync.RWMutex
@@ -58,6 +59,7 @@ func (s *startupSnapshot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			heads[id] = head
 		}
 		result["heads"] = heads
+		result["missed"] = append([]string(nil), s.missed...)
 	}
 	s.mu.RUnlock()
 	w.Header().Set("Content-Type", "application/json")
@@ -147,7 +149,11 @@ func (r *operatorReader) fetch(ctx context.Context, url string) ([]byte, error) 
 		if attempt == 2 || retry > 2*time.Minute {
 			return nil, fmt.Errorf("%w (cooldown %s)", err, retry.Round(time.Second))
 		}
-		log.Printf("CT index HTTP 429 from %s, retry %d/2 in %s", url, attempt+1, retry.Round(time.Second))
+		if ctx.Value(loggerKey{}) != nil {
+			report(ctx, "index.retry", "status", 429, "attempt", attempt+1, "delayMs", retry.Milliseconds(), "kind", callKind("GET", url))
+		} else {
+			log.Printf("CT index HTTP 429 from %s, retry %d/2 in %s", url, attempt+1, retry.Round(time.Second))
+		}
 	}
 }
 
@@ -223,14 +229,21 @@ func (s *startupSnapshot) run(ctx context.Context, depth int) {
 				if ctx.Err() != nil {
 					return
 				}
-				err := s.collect(ctx, l, depth, &reader)
+				err := s.collect(withLogName(ctx, l.Name), l, depth, &reader)
 				if err != nil {
-					log.Printf("CT index %s: %v", l.Name, err)
+					if ctx.Value(loggerKey{}) != nil {
+						report(ctx, "index.failed", "log", l.Name)
+					} else {
+						log.Printf("CT index %s: %v", l.Name, err)
+					}
 				}
 				s.mu.Lock()
 				s.done++
 				if err != nil {
 					s.failed++
+					if _, observed := s.heads[l.ID]; !observed {
+						s.missed = append(s.missed, l.ID)
+					}
 				}
 				s.mu.Unlock()
 			}

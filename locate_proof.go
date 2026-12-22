@@ -19,13 +19,14 @@ import (
 )
 
 type evidence struct {
-	Index     int64
-	Size      int64
-	Root      tlog.Hash
-	Leaf      tlog.Hash
-	Path      tlog.RecordProof
-	Timestamp uint64
-	Signature []byte
+	SCTVerified bool `json:",omitempty"`
+	Index       int64
+	Size        int64
+	Root        tlog.Hash
+	Leaf        tlog.Hash
+	Path        tlog.RecordProof
+	Timestamp   uint64
+	Signature   []byte
 }
 
 func logRead(ctx context.Context, endpoint string, maxBytes int64) ([]byte, error) {
@@ -33,16 +34,21 @@ func logRead(ctx context.Context, endpoint string, maxBytes int64) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
+	finish := beginCall(ctx, "GET", endpoint)
+	status := "Failed"
+	defer func() { finish(status) }()
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, errors.New("Log unreachable. Try again later.")
 	}
 	defer resp.Body.Close()
+	status = strconv.Itoa(resp.StatusCode)
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("Log returned HTTP %d for %s.", resp.StatusCode, req.URL.Path)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil || int64(len(b)) > maxBytes {
+		status += " · Read failed"
 		return nil, malformed
 	}
 	return b, nil
@@ -145,6 +151,7 @@ func (s staticTiles) read(t tlog.Tile) ([]byte, error) {
 	b, err := logRead(s.ctx, endpoint, limit)
 	// A partial tile may already have been replaced with a full one.
 	if err != nil && t.W < 256 && strings.Contains(err.Error(), "HTTP 404") {
+		report(s.ctx, "lookup.retry", "kind", callKind("GET", endpoint), "status", 404, "attempt", 1)
 		t.W = 256
 		return s.read(t)
 	}

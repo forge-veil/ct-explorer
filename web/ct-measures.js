@@ -63,18 +63,198 @@ const ctMeasures = (() => {
       localStorage.getItem(storage) || "[]",
     )) {
       if (allowed.has(id) && Array.isArray(rows))
-        history.set(id, rows.filter(valid).slice(-24));
+        history.set(id, rows.filter(valid).slice(-25));
     }
   } catch {
     volatile = true;
   }
+  let scheduled = [], daily = {}, missed = new Set(), range = 24;
+  function setHeadHistory(runs = [], archive = {}, failures = []) {
+    if (scheduled === runs && daily === archive) return;
+    scheduled = runs;
+    daily = archive;
+    missed = new Set(failures || []);
+    drawActivity();
+  }
+  function activityHeader() {
+    const options = [24, 7, 30, 365].map(n =>
+      `<option value="${n}"${range === n ? " selected" : ""}>Last ${n === 24 ? "24h" : n + "d"}</option>`
+    ).join("");
+    const scale = range === 24 ? "Hourly" : range === 365 ? "10 days" : "Daily";
+    return `<div class="axis"><span>Log</span><span>Total entries</span><span>${scale}</span>
+      <label class="findSelect">
+        <select id="activityRange" aria-label="Activity range">${options}</select>
+        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none"
+          stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 4l4 4 4-4"/>
+        </svg>
+      </label></div>`;
+  }
+  const hour = 3600000;
+  const compact = new Intl.NumberFormat("en", {
+    notation: "compact",
+    maximumFractionDigits: 2,
+  });
+  function activitySeries(id, end) {
+    const hourly = range === 24;
+    const period = hourly ? hour : 24 * hour;
+    const slots = Array(range + 1).fill(null);
+    const lastDay = Math.floor(end / period) - 1;
+    let latest;
+    function add(at, head) {
+      if (!valid(head)) return;
+      if (!latest || head.at > latest.at) latest = head;
+      const age = hourly ? Math.round((end - at) / period) : lastDay - Math.floor(head.at / period);
+      const slot = range - age;
+      if (slot >= 0 && slot <= range && (!slots[slot] || slots[slot].at < head.at))
+        slots[slot] = head;
+    }
+    if (!hourly) {
+      for (const [at, size] of daily[id] || []) add(at, { at, size });
+    }
+    for (const run of scheduled) add(Number(run.id), run.heads[id]);
+    if (!scheduled.length || !latest) {
+      for (const head of history.get(id) || []) add(head.at, head);
+    }
+    const intervals = slots.slice(1).map((to, i) => {
+      const from = slots[i];
+      if (!from || !to || to.size < from.size) return null;
+      const elapsed = to.at - from.at;
+      if (elapsed < period / 2 || elapsed > 1.5 * period) return null;
+      return { from, to, count: to.size - from.size };
+    });
+    const measured = intervals.filter(Boolean);
+    const added = measured.reduce((sum, bar) => sum + bar.count, 0);
+    let bars = intervals;
+    if (range === 365) {
+      bars = [];
+      for (let i = 0; i < intervals.length; i += 10) {
+        const group = intervals.slice(i, i + 10);
+        bars.push(group.every(Boolean) ? {
+          from: group[0].from, to: group.at(-1).to,
+          count: group.reduce((sum, bar) => sum + bar.count, 0),
+        } : null);
+      }
+    }
+    const recent = scheduled.length
+      ? scheduled.slice(-2).map(run => run.heads[id])
+      : history.get(id)?.slice(-2) || [];
+    const [before, after] = recent;
+    let health = "Pending";
+    if (missed.has(id) && (!scheduled.length || Date.now() - Number(scheduled.at(-1).id) <= 2 * hour)) health = "Check failed";
+    else if (!latest) health = "No data";
+    else if (Date.now() - latest.at > 2 * hour) health = "Stale";
+    else if (before && after && after.at - before.at <= 1.5 * hour) {
+      health = after.size > before.size ? "Growing" : after.size === before.size ? "Quiet" : "Decreased";
+    }
+    return { latest, bars, added, measured: measured.length, slots, intervals, health };
+  }
+
+  const tip = $("activityTip");
+  const directory = $("rows");
+  const readings = new WeakMap();
+  function drawActivity() {
+    if (!activityView || analyzing) return;
+    tip.hidePopover?.();
+    const now = Date.now();
+    const lastRun = Number(scheduled.at(-1)?.id);
+    const end = lastRun ? lastRun + Math.floor((now - lastRun) / hour) * hour : now;
+    const rows = directory.querySelectorAll(".row[data-log]");
+    let peak = 1;
+    for (const row of rows) {
+      const series = activitySeries(row.dataset.log, range === 24 ? end : now);
+      readings.set(row, series);
+      for (const bar of series.bars) {
+        if (bar) peak = Math.max(peak, bar.count);
+      }
+    }
+    for (const row of rows) {
+      const series = readings.get(row);
+      const { latest, bars, measured, added, health } = series;
+      const total = latest ? compact.format(latest.size) : "—";
+      const delta = measured ? (added ? "+" + compact.format(added) : "0") : "—";
+      const partial = measured && measured < range ? " ·" : "";
+      const columns = bars.map((bar, index) => {
+        if (!bar) return '<i></i>';
+        const height = bar.count ? Math.max(2, Math.round(18 * bar.count / peak)) : 1;
+        return `<i data-slot="${index}"><b data-height="${height}"></b></i>`;
+      }).join("");
+      row.querySelector(".activityValues").innerHTML =
+        `<span>${total}<small class="logCondition">${health}</small></span><span class="hourBars" aria-hidden="true">${columns}</span><span>${delta}${partial}</span>`;
+      for (const column of row.querySelectorAll("[data-height]")) {
+        column.style.height = column.dataset.height + "px";
+      }
+      row.setAttribute("aria-label", row.firstElementChild.textContent + ". " + describeActivity(series));
+    }
+  }
+  function describeActivity(series, bar) {
+    if (bar) return fmt(bar.count) + " added · " + stamp(bar.from.at) + " – " + stamp(bar.to.at);
+    const unit = range === 24 ? "hours" : "days";
+    const coverage = series.measured
+      ? fmt(series.added) + " added · " + series.measured + " of " + range + " " + unit + " observed"
+      : "No comparable checks in this range";
+    const latest = series.latest
+      ? fmt(series.latest.size) + " entries · " + stamp(series.latest.at)
+      : "No observations yet";
+    return series.health + " · " + latest + "\n" + coverage;
+  }
+  function openActivity(row, slot) {
+    const series = readings.get(row);
+    if (!series) return;
+    tip.hidePopover?.();
+    $("activityName").textContent = row.firstElementChild.textContent;
+    const selected = series.bars[slot];
+    $("activityStatus").textContent = describeActivity(series) +
+      (selected ? "\n" + describeActivity(series, selected) : "");
+    const checks = series.slots.map((head, i) => {
+      if (!head) return "";
+      const time = new Date(head.at).toISOString().slice(0, 19).replace("T", " ");
+      const bar = series.intervals[i - 1];
+      const active = selected && head.at >= selected.from.at && head.at <= selected.to.at;
+      return `<tr${active ? ' class="checkedInterval"' : ""}><td>${time}</td><td>${fmt(head.size)}</td><td>${bar ? fmt(bar.count) : "—"}</td></tr>`;
+    });
+    $("activityChecks").innerHTML = checks.reverse().join("") ||
+      '<tr><td colspan="3">No checks in this range</td></tr>';
+    $("activityDetails").showModal();
+    $("activityTable").scrollTop = 0;
+    $("activityChecks").querySelector(".checkedInterval")?.scrollIntoView({ block: "center" });
+  }
+  $("closeActivity").onclick = () => $("activityDetails").close();
+  directory.addEventListener("change", (event) => {
+    if (event.target.id !== "activityRange") return;
+    range = Number(event.target.value);
+    directory.querySelector(".axis").outerHTML = activityHeader();
+    $("activityRange").focus({ preventScroll: true });
+    drawActivity();
+  });
+  function showActivityTip(event) {
+    if ($("activityDetails").open) return;
+    const row = event.target.closest(".row[data-log]");
+    const series = readings.get(row);
+    if (!series) return;
+    const slot = event.target.closest("[data-slot]");
+    tip.textContent = describeActivity(series, slot ? series.bars[slot.dataset.slot] : undefined);
+    tip.showPopover?.();
+    const box = row.getBoundingClientRect();
+    tip.style.left = Math.max(4, Math.min(box.left, innerWidth - tip.offsetWidth - 4)) + "px";
+    tip.style.top = (box.bottom + tip.offsetHeight + 6 < innerHeight
+      ? box.bottom + 3 : box.top - tip.offsetHeight - 3) + "px";
+  }
+  directory.addEventListener("pointerover", showActivityTip);
+  directory.addEventListener("focusin", showActivityTip);
+  for (const type of ["pointerout", "focusout", "scroll"]) {
+    directory.addEventListener(type, () => tip.hidePopover?.());
+  }
+  directory.addEventListener("keyup", (event) => {
+    if (event.key === "Escape") tip.hidePopover?.();
+  });
   function ingest(heads) {
     let changed = false;
     for (const [id, h] of Object.entries(heads)) {
       if (!allowed.has(id) || !valid(h)) continue;
       const series = history.get(id) || [];
       if (series.length && series.at(-1).at >= h.at) continue;
-      history.set(id, [...series, { size: h.size, at: h.at }].slice(-24));
+      history.set(id, [...series, { size: h.size, at: h.at }].slice(-25));
       changed = true;
     }
     if (!changed) return;
@@ -83,6 +263,7 @@ const ctMeasures = (() => {
     } catch {
       volatile = true;
     }
+    drawActivity();
     if (mode && !job) draw();
   }
   function observations() {
@@ -478,5 +659,5 @@ const ctMeasures = (() => {
     if (command === "refresh" || command === "sample")
       return run(command === "sample");
   });
-  return { show, close, ingest };
+  return { show, close, ingest, setHeadHistory, drawActivity, activitySeries, activityHeader, openActivity };
 })();

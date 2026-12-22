@@ -11,6 +11,15 @@ async function test() {
     config.containers[0].class_name,
     config.durable_objects.bindings[0].class_name,
   );
+  assert.equal(config.observability.logs.head_sampling_rate, 1);
+  assert.equal(config.observability.traces.head_sampling_rate, 0.1);
+  const events = [];
+  const originalLog = console.log;
+  console.log = (event, ...args) => {
+    if (event?.event) events.push(event);
+    else originalLog(event, ...args);
+  };
+  const lookupId = crypto.randomUUID();
   const seen = [];
   let ok = true,
     calls = 0;
@@ -44,7 +53,7 @@ async function test() {
       env,
     );
   }
-  const post = { Origin: site, "Content-Type": "application/json" };
+  const post = { "X-CT-Lookup-ID": lookupId, "X-CT-Request-ID": "spoofed", Origin: site, "Content-Type": "application/json" };
   assert.equal((await send("https://wrong.test/")).status, 403);
   assert.equal(
     (await send("/ct-api/index", { "Sec-Fetch-Site": "cross-site" })).status,
@@ -75,7 +84,10 @@ async function test() {
   assert.equal((await send("/ct-api/index", post, "POST")).status, 405);
   assert.equal(calls, 0);
   assert.equal((await send("/ct-api/index")).status, 200);
-  assert.equal((await send("/ct-api/locate", post, "POST")).status, 200);
+  const located = await send("/ct-api/locate", post, "POST");
+  assert.equal(located.status, 200);
+  assert.equal(located.headers.get("X-CT-Lookup-ID"), lookupId);
+  assert.notEqual(located.headers.get("X-CT-Request-ID"), "spoofed");
   assert.equal(
     (
       await send(
@@ -93,7 +105,57 @@ async function test() {
   assert.equal((await send("/")).status, 429);
   assert.equal(calls, 3);
   assert.deepEqual(seen, ["READS", "UPLOADS", "UPLOADS", "UPLOADS", "READS"]);
-  console.log("CT public routing and rate limits passed");
+  ok = true;
+  const lookup = () => send("/ct-api/website", { ...post, "X-Website-Token": "test-token" }, "POST");
+  assert.equal((await lookup()).status, 503);
+  let handshakes = 0;
+  env.WEBSITE = { getByName(name) {
+    assert.equal(name, "website");
+    return { fetch(request) {
+      assert.equal(request.headers.get("X-Website-Token"), null);
+      assert.equal(request.headers.get("X-CT-Lookup-ID"), lookupId);
+      assert.notEqual(request.headers.get("X-CT-Request-ID"), "spoofed");
+      handshakes++;
+      return new Response("chain");
+    } };
+  } };
+  env.TURNSTILE_SITE_KEY = "site";
+  env.TURNSTILE_SECRET_KEY = "secret";
+  assert.equal((await send("/ct-api/website", post, "POST")).status, 403);
+  assert.deepEqual(await (await send("/ct-api/website-config")).json(), { sitekey: "site" });
+  const originalFetch = globalThis.fetch;
+  let check = { success: true, hostname: "wrong.test", action: "website" };
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, "https://challenges.cloudflare.com/turnstile/v0/siteverify");
+    assert.equal(options.body.get("response"), "test-token");
+    return Response.json(check);
+  };
+  try {
+    assert.equal((await lookup()).status, 403);
+    check.hostname = "ct-explorer.app";
+    check.action = "other";
+    assert.equal((await lookup()).status, 403);
+    check.action = "website";
+    const chain = await lookup();
+    assert.equal(chain.status, 200);
+    assert.equal(chain.headers.get("X-CT-Lookup-ID"), lookupId);
+    assert.notEqual(chain.headers.get("X-CT-Request-ID"), located.headers.get("X-CT-Request-ID"));
+    assert.match(chain.headers.get("X-CT-Turnstile"), /^Passed,[0-9]+$/);
+    assert.equal(await chain.text(), "chain");
+    assert.equal(seen.at(-1), "SITE_READS");
+    ok = false;
+    assert.equal((await lookup()).status, 429);
+    assert.equal(handshakes, 1);
+    assert.equal(calls, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.log = originalLog;
+  }
+  for (const name of ["turnstile.passed", "turnstile.failed", "request.rejected", "rate_limit.rejected", "request.response"])
+    assert.ok(events.some(item => item.event === name && item.lookupId === lookupId), name);
+  assert.ok(events.some(item => item.event === "turnstile.failed" && item.reason === "hostname"));
+  assert.doesNotMatch(JSON.stringify(events), /192\.0\.2|spoofed|secret|test-token|wrong\.test/);
+  console.log("CT public routing, website verification and rate limits passed");
 }
 test();
 
@@ -104,7 +166,7 @@ async function bridgeTest() {
     .readFileSync("cloudflare/worker.mjs", "utf8")
     .replace(/^import .*;$/gm, "")
     .replace(/^export default .*;$/m, "")
-    .replace("export class Explorer", "class Explorer");
+    .replaceAll("export class ", "class ");
   const Explorer = vm.runInNewContext(worker + "\nExplorer", {
     DurableObject: class {
       constructor(ctx) {
@@ -130,6 +192,8 @@ async function bridgeTest() {
       }
       assert.equal(req.url, "http://container/ct-api/locate");
       assert.equal(req.headers.get("Origin"), site);
+      assert.equal(req.headers.get("X-CT-Lookup-ID"), group);
+      assert.equal(req.headers.get("X-CT-Request-ID"), reqId);
       assert.equal(req.headers.get("Cookie"), null);
       assert.equal(req.headers.get("X-CT-Job"), null);
       assert.equal(req.headers.get("Authorization"), null);
@@ -156,12 +220,15 @@ async function bridgeTest() {
     },
   };
   const app = new Explorer({ container });
+  const group = crypto.randomUUID(), reqId = crypto.randomUUID();
   const request = () =>
     new Request(site + "/ct-api/locate", {
       method: "POST",
       body: "{}",
       headers: {
         Origin: site,
+        "X-CT-Lookup-ID": group,
+        "X-CT-Request-ID": reqId,
         Cookie: "example=1",
         "X-CT-Job": "1800000000000",
         Authorization: "example",

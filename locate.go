@@ -93,7 +93,7 @@ func receipts(cert *x509.Certificate) ([]receipt, error) {
 			return out, nil
 		}
 	}
-	return nil, errors.New("No embedded SCTs found. Use a final certificate or look up a known leaf hash.")
+	return nil, nil
 }
 func (s receipt) index() int64 {
 	c := cursor{b: s.extensions}
@@ -164,6 +164,15 @@ type sighting struct {
 }
 
 func (l ctLog) locate(ctx context.Context, s receipt, tbs, issuer []byte, h *tlog.Hash, idx int64) (result sighting) {
+	ctx = withLogName(ctx, l.Name)
+	start := time.Now()
+	defer func() {
+		if result.Proof == nil {
+			report(ctx, "proof.failed", "reason", proofReason(result.Error), "durationMs", elapsedMS(start))
+		} else {
+			report(ctx, "proof.verified", "sctVerified", result.Proof.SCTVerified, "durationMs", elapsedMS(start))
+		}
+	}()
 	result.LogID = s.id
 	if l.ID == "" {
 		result.Error = "Log missing from the bundled directory."
@@ -203,6 +212,7 @@ func (l ctLog) locate(ctx context.Context, s receipt, tbs, issuer []byte, h *tlo
 			return
 		}
 	}
+	p.SCTVerified = tbs != nil
 	result.Proof, result.Entry = &p, &e
 	return
 }
@@ -233,10 +243,16 @@ type locateRequest struct {
 	Index               *int64
 }
 type lookup struct {
-	Subject     string
-	Issuer      string `json:",omitempty"`
-	Fingerprint string
-	Results     []sighting
+	Certificates []certificateInfo `json:",omitempty"`
+	CommonName   string            `json:",omitempty"`
+	Organization []string          `json:",omitempty"`
+
+	Calls        []lookupCall
+	IssuanceHash string `json:",omitempty"`
+	Subject      string
+	Issuer       string `json:",omitempty"`
+	Fingerprint  string
+	Results      []sighting
 }
 
 func lookupLogs() map[string]ctLog {
@@ -275,6 +291,11 @@ func findCertificate(ctx context.Context, q locateRequest, logs map[string]ctLog
 			idx = *q.Index
 		}
 		out.Results = []sighting{l.locate(ctx, receipt{id: l.ID}, nil, nil, &h, idx)}
+		if e := out.Results[0].Entry; e != nil {
+			if cert, err := x509.ParseCertificate(e.DER); err == nil {
+				out.Certificates = []certificateInfo{describeCertificate(cert)}
+			}
+		}
 		return out, nil
 	}
 	chain, err := certificates(q.Certificate)
@@ -293,6 +314,19 @@ func findCertificate(ctx context.Context, q locateRequest, logs map[string]ctLog
 	if err != nil {
 		return out, err
 	}
+	for _, c := range chain {
+		out.Certificates = append(out.Certificates, describeCertificate(c))
+	}
+	leaf := out.Certificates[0]
+	out.Subject = leaf.Subject.DistinguishedName
+	out.CommonName = leaf.Subject.CommonName
+	out.Organization = leaf.Subject.Organization
+	out.Issuer = leaf.Issuer.DistinguishedName
+	out.Fingerprint = leaf.Fingerprint
+	if len(list) == 0 {
+		out.Results = []sighting{}
+		return out, nil
+	}
 	tbs, err := precertTBS(cert)
 	if err != nil {
 		return out, err
@@ -305,9 +339,7 @@ func findCertificate(ctx context.Context, q locateRequest, logs map[string]ctLog
 			break
 		}
 	}
-	out.Subject = cert.Subject.String()
-	out.Issuer = cert.Issuer.String()
-	out.Fingerprint = fmt.Sprintf("%x", sha256.Sum256(cert.Raw))
+	out.IssuanceHash = fmt.Sprintf("%x", sha256.Sum256(tbs))
 	out.Results = locateReceipts(ctx, list, logs, tbs, issuer, indexedIssuers.candidates(out.Issuer))
 	return out, nil
 }
@@ -380,11 +412,36 @@ func serveLocate(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
+	ctx, trace := withLookupTrace(ctx)
+	trace.enableStream(w, r)
 	out, err := findCertificate(ctx, q, lookupLogs())
+	out.Calls = trace.snapshot()
+	mode := "certificate"
+	if hashMode {
+		mode = "leaf_hash"
+	}
 	if err != nil {
+		report(ctx, "lookup.failed", "reason", "invalid_input", "mode", mode, "durationMs", elapsedMS(trace.start))
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(out)
+	verified := 0
+	for _, result := range out.Results {
+		if result.Proof != nil {
+			verified++
+		}
+	}
+	outcome := "verified"
+	switch {
+	case ctx.Err() != nil:
+		outcome = "interrupted"
+	case len(out.Results) == 0:
+		outcome = "no_scts"
+	case verified == 0:
+		outcome = "unverified"
+	case verified < len(out.Results):
+		outcome = "partial"
+	}
+	report(ctx, "lookup.completed", "mode", mode, "outcome", outcome, "verified", verified, "total", len(out.Results), "calls", len(out.Calls), "durationMs", elapsedMS(trace.start))
+	trace.respond(w, http.StatusOK, out)
 }

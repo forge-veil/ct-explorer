@@ -69,6 +69,7 @@ let data = ctSnapshot,
   op = "",
   familyScope = "",
   events = false,
+  activityView = false,
   analyzing = false,
   chosen = location.hash.slice(1),
   refreshed = false;
@@ -97,6 +98,8 @@ function render() {
     " · " +
     date(data.log_list_timestamp) +
     (refreshed ? " (refreshed)" : " (bundled)");
+  $("aboutDirectory").textContent = $("summary").textContent;
+  $("aboutCoverage").textContent = logs.length + " logs · " + data.operators.length + " operators";
   const symbol = (all) => ctGlyph(all ? "library" : "folder", 18);
   const operators = [
     "",
@@ -125,16 +128,22 @@ function render() {
   $("analytics").setAttribute("aria-pressed", analyzing);
   $("analyticsPanel").hidden = !analyzing;
   $("analysisSources").hidden = !analyzing;
-  $("windows").setAttribute("aria-pressed", !events && !analyzing);
-  $("rows").setAttribute("data-view", events ? "changes" : "expiry");
+  $("activityTip").hidePopover?.();
+  $("activity").setAttribute("aria-pressed", activityView && !analyzing);
+  $("windows").setAttribute("aria-pressed", !activityView && !events && !analyzing);
+  $("rows").setAttribute("data-view", activityView ? "activity" : events ? "changes" : "expiry");
   $("events").setAttribute("aria-pressed", events && !analyzing);
+  $("helpTitle").textContent = analyzing ? "Analytics" : activityView ? "Log activity"
+    : events ? "Latest state changes" : "Expiry windows";
   if (analyzing) {
     $("viewHint").textContent =
       "Observed uses reported tree sizes. Estimated samples random positions in measured logs. Indexed covers saved entries in this browser. One certificate may appear in several logs.";
     return analyticsView.open(visible);
   }
   analyticsView.close();
-  $("viewHint").textContent = events
+  $("viewHint").textContent = activityView
+    ? "Select a count or bar, or press Enter on a log, for exact checks. Bars share a scale. Gaps indicate missing comparisons. A dot beside a count means partial coverage. Daily ranges cover completed UTC days."
+    : events
     ? "Latest recorded state per log, newest first. Earlier transitions are absent from this list."
     : "Each bar shows the expiry dates a log covers. Empty years are skipped. State reflects Chrome’s current list.";
   const years = [
@@ -158,7 +167,9 @@ function render() {
       years.length
     );
   };
-  let html = events
+  let html = activityView
+    ? ctMeasures.activityHeader()
+    : events
     ? '<div class="axis"><span>Log</span><span>State changed</span><span>State</span></div>'
     : '<div class="axis"><span>Log</span><div>' +
       years.map((y) => "<span>" + String(y) + "</span>").join("") +
@@ -180,6 +191,11 @@ function render() {
           : group;
       html +=
         "<h3>" + (events ? "" : ctGlyph("folder", 17)) + esc(title) + "</h3>";
+    }
+    if (activityView) {
+      const name = esc(l.raw.description.replace(l.op + " ", ""));
+      html += `<button class="row ${l.state}" data-name="${esc(l.raw.name)}" data-log="${esc(l.raw.log_id)}"><span class="filename">${name}</span><span class="activityValues"></span></button>`;
+      continue;
     }
     const detail = events
       ? date(l.time)
@@ -206,6 +222,7 @@ function render() {
       $("state").value = "usable";
       render();
     };
+  if (activityView) ctMeasures.drawActivity();
   select(selected);
   $("rows")
     .querySelector('.row[aria-pressed="true"]')
@@ -369,6 +386,7 @@ function setupEntries(l, tree, field) {
               : null,
           ),
         proof,
+        l,
       );
 
       pathFor(l, n);
@@ -600,6 +618,10 @@ for (const [id, cls] of [
   };
 }
 $("rows").addEventListener("keydown", (e) => {
+  if (activityView && e.key === "Enter" && e.target.matches(".row")) {
+    e.preventDefault();
+    return ctMeasures.openActivity(e.target);
+  }
   if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
   const rows = visibleLogRows();
   const i = rows.indexOf(e.target);
@@ -614,6 +636,8 @@ $("rows").addEventListener("keydown", (e) => {
 $("rows").addEventListener("click", (e) => {
   const b = e.target.closest(".row");
   if (!b) return;
+  if (activityView && e.target.closest(".activityValues"))
+    return ctMeasures.openActivity(b, e.target.closest("[data-slot]")?.dataset.slot);
   select(logs.find((l) => l.raw.name === b.dataset.name));
 });
 for (const id of ["query", "state", "kind"])
@@ -621,10 +645,11 @@ for (const id of ["query", "state", "kind"])
     familyScope = "";
     render();
   };
-for (const id of ["events", "windows"]) {
+for (const id of ["events", "windows", "activity"]) {
   $(id).onclick = () => {
     familyScope = "";
     analyzing = false;
+    activityView = id === "activity";
     events = id === "events";
     render();
     try {

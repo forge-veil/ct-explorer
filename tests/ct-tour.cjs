@@ -76,6 +76,7 @@ function visit(hash = "", blocked = false) {
           this[k] = v;
         },
         focus() {},
+        click() { this.clicked = true; },
         showModal() {
           this.open = true;
         },
@@ -152,7 +153,7 @@ for (const [width, height] of [
       );
     }
 }
-assert.equal($("tourChapter").children.length, 8);
+assert.equal($("tourChapter").children.length, 10);
 assert.ok($("tourBack").disabled);
 const arrow = (key) => dialog.onkeydown({ key, preventDefault() {} });
 arrow("ArrowRight");
@@ -176,7 +177,7 @@ assert.match($("tourTip").textContent, /dns:example.com/);
 $("tourChapter").value = "0";
 $("tourChapter").onchange();
 const pictures = new Set();
-for (let i = 0; i < 8; i++) {
+for (let i = 0; i < 10; i++) {
   if (i === 3 || i === 4) assert.equal($("explorer")["data-tour-log"], "");
   if (i === 3) {
     assert.equal($("explorer").target, "#indices");
@@ -188,18 +189,31 @@ for (let i = 0; i < 8; i++) {
     assert.equal($("explorer").classList.contains("hide-info"), false);
   }
   if (i === 5) assert.equal($("explorer").target, "#query");
-  if (i === 6) assert.equal($("explorer").target, "#openLocate");
-  if (i === 7) assert.equal($("explorer").target, "#analytics");
+  if (i >= 6 && i <= 8) assert.equal($("explorer").target, "#openLocate");
+  if (i === 9) assert.equal($("explorer").target, "#analytics");
   const svg = $("tourImage").innerHTML;
   assert.match(svg, /id="tourSky"/);
   assert.match(svg, /focusGlow/);
   assert.doesNotMatch(svg, /undefined|NaN/);
   pictures.add(svg);
   assert.equal($("tourChapter").value, String(i));
-  if (i === 7) assert.equal($("tourNext").textContent, "Done");
+  if (i === 6) assert.match(svg, /Website.*Hostname.*example.com.*Locate/);
+  if (i === 7) assert.match(svg, /Maple.*Entry #42.*View proof.*Cedar.*Entry #908/);
+  if (i === 8) assert.match(svg, /Trusted root.*Example Issuing CA.*example.com/);
+  if (i === 9) {
+    assert.equal($("tourNext").textContent, "Done");
+    assert.equal($("skipTour").textContent, "Open Help");
+  }
   $("tourNext").onclick();
 }
-assert.equal(pictures.size, 8);
+assert.equal(pictures.size, 10);
+assert.equal($("helpButton").clicked, undefined);
+for (const scene of ["locate", "sightings", "chain"]) {
+  const light = $.illustrate(scene, false);
+  assert.match(light, /focusGlow/);
+  assert.doesNotMatch(light, /undefined|NaN/);
+  assert.notEqual(light, $.illustrate(scene, true));
+}
 assert.equal(dialog.open, false);
 assert.equal($("detail").scrollTop, 42);
 assert.equal($("explorer").classList.contains("hide-info"), true);
@@ -211,6 +225,14 @@ assert.equal($("ctTour").open, true);
 assert.equal($("tourChapter").value, "0");
 $("skipTour").onclick();
 assert.equal($("ctTour").open, false);
+assert.equal($("helpButton").clicked, undefined);
+$("replayTour").onclick();
+$("tourChapter").value = "9";
+$("tourChapter").onchange();
+$("skipTour").onclick();
+assert.equal($("ctTour").open, false);
+assert.equal($("helpButton").clicked, true);
+assert.equal($("detail").scrollTop, 42);
 store.clear();
 $ = visit("", true);
 $("ctTour").oncancel({ preventDefault() {} });

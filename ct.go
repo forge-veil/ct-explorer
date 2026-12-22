@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Only the packaged directory can define outbound CT log destinations.
@@ -92,8 +93,10 @@ func serveCT(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid source", 502)
 		return
 	}
+	start := time.Now()
 	res, err := client.Do(req)
 	if err != nil {
+		report(r.Context(), "ct.upstream", "status", 0, "kind", callKind("GET", url), "durationMs", elapsedMS(start))
 		http.Error(w, "Source unreachable", 502)
 		return
 	}
@@ -103,6 +106,7 @@ func serveCT(w http.ResponseWriter, r *http.Request) {
 		limit = 8 << 20
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, limit))
+	report(r.Context(), "ct.upstream", "status", res.StatusCode, "kind", callKind("GET", url), "durationMs", elapsedMS(start))
 	if res.StatusCode != 200 {
 		http.Error(w, "Log returned HTTP "+strconv.Itoa(res.StatusCode), 502)
 		return

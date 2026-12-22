@@ -160,48 +160,50 @@
         >
       </nav>
       <header>
-        <button
-          id="sideToggle"
-          title="Toggle sidebar"
-          aria-label="Toggle sidebar"
-          aria-controls="sidebar"
-          aria-expanded="true"
-        >
-          <svg
-            aria-hidden="true"
-            class="glyph"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
+        <div class="toolbarTitle">
+          <button
+            id="sideToggle"
+            title="Toggle sidebar"
+            aria-label="Toggle sidebar"
+            aria-controls="sidebar"
+            aria-expanded="true"
           >
-            <use href="#glyph-sideToggle" />
-          </svg>
-        </button>
-        <h1>Certificate Transparency</h1>
-        <button
-          id="replayTour"
-          title="Take the tour"
-          aria-label="Take the tour"
-          aria-controls="ctTour"
-          aria-haspopup="dialog"
-        >
-          <svg
-            class="glyph"
-            width="17"
-            height="17"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
+            <svg
+              aria-hidden="true"
+              class="glyph"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+            >
+              <use href="#glyph-sideToggle" />
+            </svg>
+          </button>
+          <h1>Certificate Transparency</h1>
+          <button
+            id="replayTour"
+            title="Take the tour"
+            aria-label="Take the tour"
+            aria-controls="ctTour"
+            aria-haspopup="dialog"
           >
-            <circle cx="12" cy="12" r="9.25" />
-            <path d="M16.5 7.5 13.7 13.7 7.5 16.5 10.3 10.3Z" />
-            <path
-              d="M16.5 7.5 13.7 13.7 10.3 10.3Z"
-              fill="currentColor"
-              stroke="none"
-            />
-          </svg>
-          <span>Tour</span>
-        </button>
+            <svg
+              class="glyph"
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9.25" />
+              <path d="M16.5 7.5 13.7 13.7 7.5 16.5 10.3 10.3Z" />
+              <path
+                d="M16.5 7.5 13.7 13.7 10.3 10.3Z"
+                fill="currentColor"
+                stroke="none"
+              />
+            </svg>
+            <span>Tour</span>
+          </button>
+        </div>
         <div class="toolLens logTools" role="group" aria-label="Log tools">
           <button
             id="actions"
@@ -273,68 +275,70 @@
             </select>
           </label>
         </div>
-        <div
-          class="toolLens lookupPair"
-          role="group"
-          aria-label="Certificate tools"
-        >
+        <div class="toolbarLookup">
+          <div
+            class="toolLens lookupPair"
+            role="group"
+            aria-label="Certificate tools"
+          >
+            <button
+              aria-keyshortcuts="Meta+Shift+L Control+Shift+L"
+              id="openLocate"
+              aria-haspopup="dialog"
+              aria-controls="locate"
+              aria-label="Locate a website, certificate or leaf hash"
+              title="Locate by website, certificate or leaf hash"
+            >
+              <svg
+                aria-hidden="true"
+                class="glyph"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="12" cy="12" r="8" />
+                <circle cx="12" cy="12" r="2.75" />
+                <path d="M12 1v5M12 18v5M1 12h5M18 12h5" />
+              </svg>
+              <span>Locate</span>
+            </button>
+            <button
+              aria-keyshortcuts="Meta+Shift+F Control+Shift+F"
+              id="query"
+              aria-controls="findCT"
+              aria-haspopup="dialog"
+              aria-label="Search indexed certificates and the log directory"
+              title="Search indexed certificates and the log directory (⇧⌘F)"
+            >
+              <svg
+                aria-hidden="true"
+                class="glyph"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+              >
+                <use href="#glyph-query" />
+              </svg>
+              <span>Search<small>Indexed only</small></span>
+            </button>
+          </div>
           <button
-            aria-keyshortcuts="Meta+Shift+L Control+Shift+L"
-            id="openLocate"
-            aria-haspopup="dialog"
-            aria-controls="locate"
-            aria-label="Locate certificate"
-            title="Locate a certificate or leaf hash in CT logs"
+            id="helpButton"
+            popovertarget="hint"
+            aria-label="Help and About CT Explorer"
+            title="Help and About CT Explorer"
           >
             <svg
               aria-hidden="true"
               class="glyph"
-              width="18"
-              height="18"
+              width="20"
+              height="20"
               viewBox="0 0 24 24"
             >
-              <circle cx="12" cy="12" r="8" />
-              <circle cx="12" cy="12" r="2.75" />
-              <path d="M12 1v5M12 18v5M1 12h5M18 12h5" />
+              <use href="#glyph-helpButton" />
             </svg>
-            Locate
-          </button>
-          <button
-            aria-keyshortcuts="Meta+Shift+F Control+Shift+F"
-            id="query"
-            aria-controls="findCT"
-            aria-haspopup="dialog"
-            aria-label="Search certificates and logs"
-            title="Search certificates and logs (⇧⌘F)"
-          >
-            <svg
-              aria-hidden="true"
-              class="glyph"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-            >
-              <use href="#glyph-query" />
-            </svg>
-            Search
           </button>
         </div>
-        <button
-          id="helpButton"
-          popovertarget="hint"
-          aria-label="Search tips and view details"
-          title="Search tips and view details"
-        >
-          <svg
-            aria-hidden="true"
-            class="glyph"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-          >
-            <use href="#glyph-helpButton" />
-          </svg>
-        </button>
       </header>
       <section class="map">
         <div class="modes">
@@ -349,7 +353,11 @@
               >
                 <use href="#glyph-windows" /></svg
               >Expiry</button
-            ><button id="events" title="Latest state changes">
+            ><button id="activity" title="Log activity">
+              <svg class="glyph" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24">
+                <path d="M2 12h5l3-8 4 16 3-8h5" stroke-width="2"/>
+              </svg>Activity
+            </button><button id="events" title="Latest state changes">
               <svg
                 aria-hidden="true"
                 class="glyph"
@@ -426,54 +434,49 @@
           </div>
         </div>
         <div id="hint" popover>
-          <div class="hintBody">
-            <b>Search certificates and logs</b>
-            <p>
-              Click Search or press <kbd id="searchKeys">⇧⌘F</kbd>. One keyword
-              searches the directory and locally indexed entries. Use
-              <code>dns:example.com</code> for a domain.
-            </p>
-            <p>
-              Combine words in any order. Use quotes for a phrase or narrow by
-              operator, family, name, id, url, state or api.
-            </p>
-            <code>operator:google argon 2026</code>
-            <p>
-              <code>curve:</code> matches the subject’s EC key.
-              <code>signingcurve:</code> matches a key that verified the
-              certificate signature. Static tiles omit the issuer certificate,
-              so its curve stays unknown.
-            </p>
-            <p>
-              Type <code>type:</code>, <code>state:</code>, <code>api:</code> or
-              <code>algorithm:</code> to see values. Use ↑ and ↓ to choose,
-              Enter to insert or Esc to dismiss.
-            </p>
-            <b>Locate a certificate</b>
-            <p>
-              Choose Locate or press <kbd id="locateKeys">⇧⌘L</kbd> to check
-              inclusion using a certificate or leaf hash. For a live site,
-              export its certificate chain in your browser first.
-            </p>
-            <p><b>Find on this page</b></p>
-            <p>
-              Search up to 32 loaded entries by dns, issuer, subject, type,
-              index, serial, fingerprint, leaf, logged, expires, algorithm,
-              curve or signingcurve.
-            </p>
-            <p>
-              Paste a hex serial like <code>00:AB:12</code> or use
-              <code>serial:dec:43794</code> for decimal. Add an issuer to narrow
-              matches.
-            </p>
-            <code>issuer:"Let's Encrypt" type:precert</code>
-            <p>
-              Use #12 for an exact index. The index box jumps to entries beyond
-              this page.
-            </p>
-            <b>About this view</b>
+          <section class="hintBody" id="helpTopics" aria-labelledby="helpTitle">
+            <h2 id="helpTitle">CT Explorer Help</h2>
             <p id="viewHint"></p>
-          </div>
+            <details name="helpTopic">
+              <summary>Locate a certificate <kbd id="locateKeys">⇧⌘L</kbd></summary>
+              <p>Choose Locate and enter a hostname, upload a certificate or paste a leaf hash. Locate can check certificates outside the search index.</p>
+              <p>In Sightings, choose View proof to follow the path from the logged entry to the signed tree root.</p>
+            </details>
+            <details name="helpTopic">
+              <summary>Search the index <kbd id="searchKeys">⇧⌘F</kbd></summary>
+              <p>Search checks the log directory and indexed entries. Try a domain or combine filters to narrow the results.</p>
+              <code>dns:example.com</code>
+              <code>issuer:"Let's Encrypt" type:precert</code>
+              <code>operator:google argon 2026</code>
+              <p>Type a filter such as <code>state:</code> or <code>algorithm:</code> to see values. Use ↑ and ↓ to choose, Enter to insert or Esc to dismiss.</p>
+            </details>
+            <details name="helpTopic">
+              <summary>Find an entry on this page</summary>
+              <p>Filter checks up to 32 loaded entries. Try a domain, issuer, fingerprint or serial number. To jump beyond this page, enter an index in the # field.</p>
+              <p>Use <code>#12</code> for an exact index, <code>00:AB:12</code> for a hex serial or <code>serial:dec:43794</code> for decimal.</p>
+            </details>
+            <details name="helpTopic">
+              <summary>Compare key curves</summary>
+              <p><code>curve:</code> matches the certificate’s public key. <code>signingcurve:</code> matches the key that verified its signature. Static tiles omit the issuer certificate, so the signing curve can be unknown.</p>
+            </details>
+            <button id="showAbout" aria-controls="aboutApp">
+              <img src="ct-mark.svg" width="22" height="22" alt="" />
+              About CT Explorer
+            </button>
+          </section>
+          <section class="hintBody" id="aboutApp" aria-labelledby="aboutTitle" hidden>
+            <button id="showHelp" aria-controls="helpTopics" aria-label="Back to Help">Help</button>
+            <img src="ct-mark.svg" width="64" height="64" alt="" />
+            <h2 id="aboutTitle">CT Explorer</h2>
+            <p>Explore public Certificate Transparency logs and verify where a certificate was recorded.</p>
+            <dl>
+              <dt>Chrome log directory</dt>
+              <dd id="aboutDirectory"></dd>
+              <dt>Directory coverage</dt>
+              <dd id="aboutCoverage"></dd>
+            </dl>
+            <a href="https://github.com/forge-veil/ct-explorer" target="_blank" rel="noreferrer">View on GitHub ↗</a>
+          </section>
         </div>
         <p id="notice" role="status"></p>
         <div
@@ -489,6 +492,7 @@
         <section id="analyticsPanel" aria-label="Analytics" hidden></section>
         <div class="panes">
           <div id="rows"></div>
+          <div id="activityTip" role="tooltip" popover="manual"></div>
           <section id="indices" aria-label="Entry indices">
             <div class="indexTop">
               <strong>Entries <span id="pageCount" role="status"></span></strong
@@ -603,6 +607,40 @@
         title="Drag to resize · Double-click to reset"
       ></div>
     </main>
+    <dialog id="certificateSightings" aria-labelledby="sightingName">
+      <div class="activityHeading">
+        <div class="sightingIdentity">
+          <img src="ct-mark.svg" alt="" width="36" height="36">
+          <div><span>Certificate sightings</span><h2 id="sightingName"></h2></div>
+        </div>
+        <form method="dialog"><button>Done</button></form>
+      </div>
+      <div class="sightingOverview">
+        <p id="sightingStatus"></p>
+        <p id="proofCount" role="status"></p>
+      </div>
+      <ol class="sightingList" id="sightingList" aria-label="Certificate sightings in log timestamp order"></ol>
+      <details class="sightingGuide">
+        <summary>How to read these sightings</summary>
+        <p>Times are in UTC, ordered by each log’s timestamp. The gaps show the difference between timestamps. Log clocks can differ.</p>
+        <p>Same fingerprint means identical certificate bytes. Matching signed fields connects a precertificate to the certificate data prepared for signing.</p>
+        <p>Observed entries come from the local index or the selected log. A checkmark confirms inclusion in a signed tree head. Certificate trust is a separate check.</p>
+        <p>This timeline covers the local index and recent Locate proofs in this tab.</p>
+      </details>
+    </dialog>
+    <dialog id="activityDetails" aria-labelledby="activityName">
+      <div class="activityHeading">
+        <h2 id="activityName"></h2>
+        <button id="closeActivity">Done</button>
+      </div>
+      <p id="activityStatus"></p>
+      <div id="activityTable" class="activityTable">
+        <table>
+          <thead><tr><th>Check (UTC)</th><th>Total entries</th><th>Added</th></tr></thead>
+          <tbody id="activityChecks"></tbody>
+        </table>
+      </div>
+    </dialog>
     <dialog id="findCT" aria-label="CT search">
       <div class="findPanel">
         <div class="findBody">
@@ -619,9 +657,10 @@
                 autocapitalize="off"
                 autocorrect="off"
                 spellcheck="false"
-                aria-label="Search certificates and logs"
+                aria-label="Search indexed certificates and the log directory"
                 autocomplete="off"
-                placeholder="Search by keyword or add a filter"
+                aria-describedby="searchScope"
+                placeholder="Search indexed entries and logs"
                 autofocus
               />
             </div>
@@ -637,6 +676,7 @@
               </svg>
             </button>
           </div>
+          <p id="searchScope">Certificate results cover indexed entries only. Log names come from the directory.</p>
           <div id="filterTools">
             <div class="filterBar">
               <div
@@ -839,7 +879,12 @@
       <button id="saveRecord">Export Record as JSON…</button>
     </div>
     <dialog id="locate" aria-labelledby="locateTitle">
-      <div class="findLine">
+      <div class="sheetBar">
+        <button id="lookupBack" type="button" aria-label="Back to lookup" title="Back to lookup" hidden>
+          <svg class="glyph" width="18" height="18" aria-hidden="true">
+            <use href="#glyph-prev" />
+          </svg>
+        </button>
         <h2 id="locateTitle">Locate certificate</h2>
         <button id="closeLocate" aria-label="Close Locate">
           <svg class="glyph" width="15" height="15" aria-hidden="true">
@@ -848,6 +893,37 @@
         </button>
       </div>
       <div id="locateForm">
+        <ol id="lookupSteps" aria-label="Lookup progress"></ol>
+        <section id="lookupActivity" hidden aria-label="Lookup activity">
+          <div class="activityHeading">
+            <div>
+              <h3 id="activityStage" role="status"></h3>
+              <div id="activityTarget"></div>
+            </div>
+            <time id="activityTime"></time>
+          </div>
+          <div id="websiteChallenge"></div>
+          <div id="liveCall">
+            <div class="callRoute"><strong id="callMethod"></strong><code id="callEndpoint" tabindex="0"></code></div>
+            <div id="lastCall"></div>
+          </div>
+          <div id="lookupReference" hidden>
+            <span>Lookup ID</span>
+            <code id="lookupId"></code>
+            <button type="button" id="copyLookupId" aria-label="Copy lookup ID">Copy</button>
+          </div>
+          <ol id="activityRows" aria-label="Lookup requests" tabindex="0" hidden></ol>
+          <div class="activityFooter">
+            <button id="toggleRequests" type="button" aria-controls="activityRows" aria-expanded="false">
+              <svg class="glyph" width="16" height="16" aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12"/>
+              </svg>
+              <span id="requestLabel">All requests</span>
+            </button>
+            <span id="activitySummary"></span>
+            <button id="cancelLookup" type="button">Cancel</button>
+          </div>
+        </section>
         <div id="locateInputs">
           <div
             class="switch"
@@ -855,12 +931,27 @@
             role="group"
             aria-label="Lookup method"
           >
-            <button data-mode="certificate" aria-pressed="true">
+            <button data-mode="website" aria-pressed="true">Website</button>
+            <button data-mode="certificate" aria-pressed="false">
               Certificate
             </button>
             <button data-mode="hash" aria-pressed="false">Leaf hash</button>
           </div>
-          <div id="certificateLookup">
+          <div id="websiteLookup">
+            <label for="websiteName">Hostname</label>
+            <div class="hostField">
+              <svg class="glyph" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5"/>
+                <ellipse cx="12" cy="12" rx="4.3" ry="9.5"/>
+                <path d="M3 9h18M3 15h18"/>
+              </svg>
+              <input id="websiteName" type="text" placeholder="example.com"
+                aria-describedby="hostHint" autocomplete="off" autocapitalize="none"
+                inputmode="url" enterkeyhint="go" spellcheck="false" maxlength="253">
+            </div>
+            <p id="hostHint">Retrieve the certificate chain and check which logs contain it.</p>
+          </div>
+          <div id="certificateLookup" hidden>
             <input
               id="certificateFile"
               type="file"
@@ -1002,23 +1093,34 @@
                 placeholder="Required for static logs"
             /></label>
           </div>
+          <p role="status" id="locateStatus"></p>
           <div class="findLine locateFooter">
-            <p id="locatePrivacy">
-              Only listed CT logs receive proof and entry requests.
-            </p>
+            <p id="locatePrivacy" hidden></p>
             <button id="runLocate">Locate</button>
           </div>
-          <p role="status" id="locateStatus"></p>
         </div>
         <section id="lookupResults" hidden aria-labelledby="lookupSubject">
-          <h3
-            id="lookupSubject"
-            tabindex="-1"
-            aria-describedby="lookupSummary"
-          ></h3>
-          <p id="lookupSummary"></p>
+          <div class="lookupIdentity">
+            <div>
+              <h3 id="lookupSubject" tabindex="-1" aria-describedby="lookupSummary"></h3>
+              <p id="lookupOrganization" hidden></p>
+              <p id="lookupSummary"></p>
+            </div>
+            <button id="inspectCertificate" type="button" aria-controls="certificateDrawer" aria-expanded="false" hidden>
+              <svg class="glyph" width="17" height="17" aria-hidden="true">
+                <use href="#glyph-infoToggle" />
+              </svg>
+              Certificate
+            </button>
+          </div>
+          <section id="lookupTimeline" hidden aria-label="Certificate sightings">
+            <div class="sightingOverview">
+              <p id="lookupCoverage"></p>
+              <p id="lookupProofCount" role="status"></p>
+            </div>
+            <ol class="sightingList" id="lookupEntries" aria-label="Entries in log timestamp order"></ol>
+          </section>
           <div id="sightings"></div>
-          <button id="editLookup">Edit lookup</button>
         </section>
       </div>
       <section id="exportGuide" aria-label="Certificate export guide" hidden>
@@ -1055,6 +1157,21 @@
           <button id="exportBack">Back</button>
           <div id="exportSteps" role="group" aria-label="Jump to step"></div>
           <button id="exportNext">Next</button>
+        </div>
+      </section>
+      <section id="certificateDrawer" aria-labelledby="certificateTitle" hidden>
+        <div class="sheetBar">
+          <h3 id="certificateTitle">Certificate details</h3>
+          <button id="closeCertificate" type="button" aria-label="Close certificate details">
+            <svg class="glyph" width="15" height="15" aria-hidden="true"><use href="#glyph-close" /></svg>
+          </button>
+        </div>
+        <div id="chainPicker" hidden>
+          <div id="chainCertificate" role="radiogroup" aria-label="Certificate hierarchy"></div>
+        </div>
+        <div id="certificateBody" tabindex="0" aria-label="Certificate fields">
+          <div id="certificateFields"></div>
+          <div id="websiteChain"></div>
         </div>
       </section>
     </dialog>

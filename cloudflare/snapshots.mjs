@@ -2,7 +2,29 @@
 // read the catalog and completed batches, never submit content or R2 keys.
 const prefix = "ct-index/v1/";
 const catalog = prefix + "catalog.json";
-const keep = 28;
+const keep = 7 * 24;
+const day = 86400000;
+
+// One closing observation per UTC day. Keep a baseline for 365 daily deltas.
+function dailyHistory(prior, runs, now) {
+  const cutoff = (Math.floor(now / day) - 366) * day;
+  const daily = Object.create(null);
+  for (const [id, points] of Object.entries(prior || {})) {
+    const kept = points.filter(([at]) => at >= cutoff);
+    if (kept.length) daily[id] = kept;
+  }
+  for (const run of runs) {
+    for (const [id, head] of Object.entries(run.heads)) {
+      if (head.at < cutoff) continue;
+      const points = daily[id] ||= [];
+      const last = points.at(-1);
+      if (last && last[0] >= head.at) continue;
+      if (last && Math.floor(last[0] / day) === Math.floor(head.at / day)) points.pop();
+      points.push([head.at, head.size]);
+    }
+  }
+  return daily;
+}
 const key = (id) => prefix + id + ".json";
 const headers = {
   "Content-Type": "application/json",
@@ -25,9 +47,20 @@ export async function readIndex(bucket, url) {
 export async function refresh(event, env) {
   const id = String(event.scheduledTime);
   if (!/^\d{13}$/.test(id)) throw Error("Invalid schedule time");
+  const start = Date.now();
+  try {
+    await publish(id, env, start);
+  } catch (error) {
+    console.error({ event: "snapshot.failed", jobId: id, durationMs: Date.now() - start });
+    throw error;
+  }
+}
+
+async function publish(id, env, start) {
   const bucket = env.CT_INDEX;
   const previous = await bucket.get(catalog);
-  const history = previous ? (await previous.json()).snapshots : [];
+  const prior = previous ? await previous.json() : {};
+  const history = prior.snapshots || [];
   if (history.length && history[0] >= id) return;
   const instance = env.EXPLORER.getByName("production");
   for (let attempt = 0; attempt < 110; attempt++) {
@@ -48,10 +81,18 @@ export async function refresh(event, env) {
         delete row.DER;
         delete row.Leaf;
       }
-    const data = JSON.stringify({ pages });
+    const data = JSON.stringify({ pages, heads });
     await bucket.put(key(id), data);
     const snapshots = [id, ...history].slice(0, keep);
+    const priorRuns = prior.headHistory ||
+      (history[0] && prior.heads ? [{ id: history[0], heads: prior.heads }] : []);
+    const headHistory = [...priorRuns, { id, heads: heads || {} }].filter(
+      (run) => snapshots.includes(run.id),
+    );
     const state = {
+      daily: dailyHistory(prior.daily, prior.daily ? headHistory.slice(-1) : headHistory, Number(id)),
+      missed: batch.missed || [],
+      headHistory,
       snapshots,
       total,
       done,
@@ -79,7 +120,7 @@ export async function refresh(event, env) {
           !live.has(k),
       );
     if (expired.length) await bucket.delete(expired);
-    console.log("CT snapshot published", { id, records, failed, total });
+    console.log({ event: "snapshot.published", jobId: id, records, failed, total, polls: attempt + 1, durationMs: Date.now() - start });
     return;
   }
   throw Error("CT collection timed out");

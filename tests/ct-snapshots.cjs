@@ -43,7 +43,7 @@ async function test() {
   const { refresh } = await import("../cloudflare/snapshots.mjs");
   const bucket = new Bucket();
   const base = 1800000000000;
-  const now = base + 21600000;
+  const now = base + 3600000;
   let calls = 0;
   let fail = false;
   const env = {
@@ -95,6 +95,9 @@ async function test() {
   bucket.fail = false;
   await run(now);
   assert.deepEqual((await catalog()).snapshots, [String(now), String(base)]);
+  assert.deepEqual((await catalog()).headHistory.map(run => run.heads.log.at), [base, now]);
+  assert.deepEqual((await (await fetch("/ct-api/index?snapshot=" + now)).json()).heads.log, { size: 10, at: now });
+  assert.deepEqual((await catalog()).daily.log, [[now, 10]]);
   assert.ok(!JSON.stringify([...bucket.objects.values()]).includes("excluded"));
   // Only the bucket remains accessible after the container goes away.
   delete env.EXPLORER;
@@ -127,16 +130,28 @@ async function test() {
   await sync(true);
   assert.deepEqual(downloaded, [String(now), String(base)]);
   for await (const rows of index.batches()) assert.equal(rows.length, 3);
+  await index.prune(now);
+  assert.deepEqual([...(await index.synced())], [String(now)]);
+  for await (const rows of index.batches())
+    assert.deepEqual(Array.from(rows, row => row.Index), [1, now]);
+  await index.save({ raw: { log_id: "log" } }, [{ Index: 1 }]);
+  await sync(true);
+  await index.prune(now + 1);
+  for await (const rows of index.batches())
+    assert.deepEqual(Array.from(rows, row => row.Index), [1]);
   await index.clear();
   await sync(true);
-  assert.equal(downloaded.length, 4);
+  assert.equal(downloaded.length, 5);
 
-  const history = Array.from({ length: 28 }, (_, i) =>
-    String(now - i * 21600000),
+  const history = Array.from({ length: 168 }, (_, i) =>
+    String(now - i * 3600000),
   );
   const old = history.at(-1);
   const manifest = "ct-index/v1/catalog.json";
-  await bucket.put(manifest, JSON.stringify({ snapshots: history }));
+  await bucket.put(manifest, JSON.stringify({
+    snapshots: history,
+    daily: { log: [[base - 370 * 86400000, 2], [base - 90 * 86400000, 7]] },
+  }));
   await bucket.put("ct-index/v1/" + old + ".json", "{}");
   env.EXPLORER = {
     getByName: () => ({
@@ -149,8 +164,9 @@ async function test() {
         }),
     }),
   };
-  await run(now + 21600000);
-  assert.equal((await catalog()).snapshots.length, 28);
+  await run(now + 3600000);
+  assert.equal((await catalog()).snapshots.length, 168);
+  assert.deepEqual((await catalog()).daily.log, [[base - 90 * 86400000, 7]]);
   assert.equal((await fetch("/ct-api/index?snapshot=" + old)).status, 404);
   console.log("R2 snapshot publication, retention and browser catch-up passed");
 }

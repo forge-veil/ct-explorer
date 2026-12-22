@@ -82,11 +82,15 @@ jobs:
         env:
           HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
           HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          HAS_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY != '' || vars.TURNSTILE_SITE_KEY != '' }}
+          HAS_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY != '' }}
         run: |
           echo "Production credential availability for $GITHUB_REPOSITORY at $GITHUB_SHA"
           echo "CLOUDFLARE_API_TOKEN present: $HAS_TOKEN"
           echo "CLOUDFLARE_ACCOUNT_ID present: $HAS_ACCOUNT"
-          if [[ "$HAS_TOKEN" != true || "$HAS_ACCOUNT" != true ]]; then
+          echo "TURNSTILE_SITE_KEY present: $HAS_SITE_KEY"
+          echo "TURNSTILE_SECRET_KEY present: $HAS_SECRET_KEY"
+          if [[ "$HAS_TOKEN" != true || "$HAS_ACCOUNT" != true || "$HAS_SITE_KEY" != true || "$HAS_SECRET_KEY" != true ]]; then
             echo "::error::Missing or empty production credentials. Check the production environment secrets and start a fresh CI run on main."
             exit 1
           fi
@@ -97,8 +101,21 @@ jobs:
         with:
           node-version: '24'
       - run: sh scripts/setup-wrangler.sh
-      - name: Deploy Worker and container
+      - name: Deploy Worker, containers and Turnstile bindings
+        shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: wrangler deploy
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY || vars.TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          bindings=$(mktemp -d "$RUNNER_TEMP/ct-bindings.XXXXXXXX")
+          trap 'rm -f "$bindings/turnstile.json"; rmdir "$bindings"' EXIT
+          jq -en '{
+            TURNSTILE_SITE_KEY: env.TURNSTILE_SITE_KEY,
+            TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY
+          } | select(all(.[]; type == "string" and length > 0))' > "$bindings/turnstile.json"
+          unset TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY
+          wrangler deploy --secrets-file "$bindings/turnstile.json"

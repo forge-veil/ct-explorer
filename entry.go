@@ -36,6 +36,7 @@ func entryURL(head, index string) (string, uint64, bool) {
 
 type entry struct {
 	Index                                                        uint64
+	IssuanceHash                                                 string `json:",omitempty"`
 	Kind, Timestamp, LeafHash                                    string
 	DER, Leaf                                                    []byte
 	Subject, Issuer, Serial, From, Until, Fingerprint, Algorithm string
@@ -127,6 +128,7 @@ func readEntry(data []byte, index uint64, static bool) (entry, error) {
 			c.take(32)
 		}
 		der := c.vector(3)
+		logged := der
 		if len(der) == 0 {
 			return e, malformed
 		}
@@ -156,6 +158,8 @@ func readEntry(data []byte, index uint64, static bool) (entry, error) {
 		e.Kind = "Certificate"
 		if pre {
 			e.Kind = "Precertificate"
+			// The logged TBS is independent of the supplementary certificate.
+			e.IssuanceHash = fmt.Sprintf("%x", sha256.Sum256(logged))
 		}
 		e.Timestamp = time.UnixMilli(int64(binary.BigEndian.Uint64(header))).UTC().Format(time.RFC3339Nano)
 		e.Leaf = append([]byte{0, 0}, start[:length]...)
@@ -163,6 +167,16 @@ func readEntry(data []byte, index uint64, static bool) (entry, error) {
 		e.DER = der
 		e.Fingerprint = fmt.Sprintf("%x", sha256.Sum256(der))
 		if cert, err := x509.ParseCertificate(der); err == nil {
+			if !pre {
+				for _, extension := range cert.Extensions {
+					if extension.Id.Equal(sctOID) {
+						if tbs, err := precertTBS(cert); err == nil {
+							e.IssuanceHash = fmt.Sprintf("%x", sha256.Sum256(tbs))
+						}
+						break
+					}
+				}
+			}
 			e.Subject = cert.Subject.String()
 			e.Issuer = cert.Issuer.String()
 			e.Names = cert.DNSNames
