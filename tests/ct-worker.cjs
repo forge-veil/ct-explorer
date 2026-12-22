@@ -24,9 +24,10 @@ async function test() {
   let ok = true,
     calls = 0;
   const env = {
+    CT_REVISION: "abc1234",
     EXPLORER: {
       getByName(name) {
-        assert.equal(name, "production");
+        assert.equal(name, "production-abc1234");
         return {
           fetch(req) {
             calls++;
@@ -110,7 +111,7 @@ async function test() {
   assert.equal((await lookup()).status, 503);
   let handshakes = 0;
   env.WEBSITE = { getByName(name) {
-    assert.equal(name, "website");
+    assert.equal(name, "website-abc1234");
     return { fetch(request) {
       assert.equal(request.headers.get("X-Website-Token"), null);
       assert.equal(request.headers.get("X-CT-Lookup-ID"), lookupId);

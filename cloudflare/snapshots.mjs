@@ -1,5 +1,11 @@
 // Only the scheduled Worker calls the collector RPC. Public requests can
 // read the catalog and completed batches, never submit content or R2 keys.
+// A running Durable Object container retains its startup image. Keep one
+// shared instance per deployment SHA, including scheduled collection.
+export function instanceName(env, role) {
+  return env.CT_REVISION ? role + "-" + env.CT_REVISION : role;
+}
+
 const prefix = "ct-index/v1/";
 const catalog = prefix + "catalog.json";
 const keep = 7 * 24;
@@ -62,7 +68,7 @@ async function publish(id, env, start) {
   const prior = previous ? await previous.json() : {};
   const history = prior.snapshots || [];
   if (history.length && history[0] >= id) return;
-  const instance = env.EXPLORER.getByName("production");
+  const instance = env.EXPLORER.getByName(instanceName(env, "production"));
   for (let attempt = 0; attempt < 110; attempt++) {
     const response = await instance.collect(id);
     if (response.status === 202) {

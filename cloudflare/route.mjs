@@ -1,4 +1,4 @@
-import { readIndex } from "./snapshots.mjs";
+import { instanceName, readIndex } from "./snapshots.mjs";
 const site = "https://ct-explorer.app";
 const uploads = new Map([
   ["/ct-api/website", ["application/json", 1024]],
@@ -129,14 +129,14 @@ async function handle(request, env, report) {
       const durationMs = Date.now() - start;
       report("turnstile.passed", { durationMs });
       headers.delete("X-Website-Token");
-      const result = await env.WEBSITE.getByName("website").fetch(request);
+      const result = await env.WEBSITE.getByName(instanceName(env, "website")).fetch(request);
       const copy = new Response(result.body, result);
       copy.headers.set("X-CT-Turnstile", "Passed," + durationMs);
       return copy;
     }
     if (url.pathname === "/ct-api/index" && env.CT_INDEX)
       return await readIndex(env.CT_INDEX, url);
-    return await env.EXPLORER.getByName("production").fetch(request);
+    return await env.EXPLORER.getByName(instanceName(env, "production")).fetch(request);
   } catch {
     report("request.failed", { status: 503 });
     return reject(503, "CT Explorer is temporarily unavailable.", {

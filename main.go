@@ -18,6 +18,8 @@ import (
 //go:embed web/*.html web/ct*.js web/ct.css web/ct-mark.svg
 var assets embed.FS
 
+var buildRevision = "local"
+
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "HTTP listen address (host:port)")
 	depth := flag.Int("ct-depth", 256, "recent entries per usable CT log at startup (0 disables, maximum 4096)")
@@ -124,6 +126,7 @@ func explorerRoutes(hosted bool) http.Handler {
 		}
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; "+script+" style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'")
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-CT-Build", buildRevision)
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if hosted && r.URL.Path == "/internal/collect" {

@@ -47,11 +47,13 @@ async function test() {
   let calls = 0;
   let fail = false;
   const env = {
+    CT_REVISION: "abc1234",
     CT_INDEX: bucket,
     READS: { limit: async () => ({ success: true }) },
     EXPLORER: {
-      getByName: () => ({
+      getByName: (name) => ({
         collect: async (id) => {
+          assert.equal(name, "production-abc1234");
           calls++;
           if (fail) return new Response(null, { status: 503 });
           if (calls === 1) return new Response(null, { status: 202 });

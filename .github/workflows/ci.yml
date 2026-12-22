@@ -44,12 +44,14 @@ jobs:
       - name: Build and smoke-test the Docker image
         shell: bash
         run: |
+          sh scripts/stamp-build.sh
           docker build -t ct-explorer:ci .
           id=$(docker run -d --read-only --cap-drop=ALL -p 127.0.0.1:18080:8080 ct-explorer:ci)
           trap 'docker rm -f "$id" >/dev/null' EXIT
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 \
             http://127.0.0.1:18080/ -o "$RUNNER_TEMP/container.html"
-          grep -Fq '<title>CT Explorer' "$RUNNER_TEMP/container.html"
+          grep -Fq "title=\"$GITHUB_SHA\">${GITHUB_SHA:0:7}</dd>" "$RUNNER_TEMP/container.html"
+          curl -fsSI http://127.0.0.1:18080/ct-review.js | grep -Fi "x-ct-build: $GITHUB_SHA"
           curl -fsS --max-time 5 http://127.0.0.1:18080/ct-api/index \
             | jq -e '.running == false and .total == 0'
 
@@ -101,6 +103,7 @@ jobs:
         with:
           node-version: '24'
       - run: sh scripts/setup-wrangler.sh
+      - run: sh scripts/stamp-build.sh
       - name: Deploy Worker, containers and Turnstile bindings
         shell: bash
         env:
@@ -118,4 +121,26 @@ jobs:
             TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY
           } | select(all(.[]; type == "string" and length > 0))' > "$bindings/turnstile.json"
           unset TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY
-          wrangler deploy --secrets-file "$bindings/turnstile.json"
+          wrangler deploy --var "CT_REVISION:$GITHUB_SHA" --secrets-file "$bindings/turnstile.json"
+      - name: Verify the public Explorer build
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..8}; do
+            status=$(curl -sS --max-time 15 -D "$RUNNER_TEMP/headers" -o "$RUNNER_TEMP/app.html" \
+              -w '%{http_code}' "https://ct-explorer.app/?build=$GITHUB_SHA") || status=000
+            if grep -iq '^cf-mitigated: challenge' "$RUNNER_TEMP/headers"; then
+              echo "::warning::Cloudflare challenged the runner. Verify Build in Help → About CT Explorer."
+              exit 0
+            fi
+            if [[ "$status" == 200 ]] && grep -Fiq "x-ct-build: $GITHUB_SHA" "$RUNNER_TEMP/headers" &&
+              grep -Fq 'id="certificateTabs"' "$RUNNER_TEMP/app.html" &&
+              grep -Fq "title=\"$GITHUB_SHA\">" "$RUNNER_TEMP/app.html"; then
+              echo "Production served $GITHUB_SHA with the certificate drawer."
+              exit 0
+            fi
+            echo "Waiting for build $GITHUB_SHA (HTTP $status)"
+            sleep 10
+          done
+          echo "::error::Production build could not be verified. Inspect the deployed Worker and container."
+          exit 1
