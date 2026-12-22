@@ -5420,3 +5420,32 @@ html:has(#ctTour[open]) {
   color: var(--blue);
 }
 #evidenceResult { overflow-wrap: anywhere; user-select: text; }
+
+/* Keep the explorer out of the first paint on small screens. */
+@media screen and (width < 960px) {
+  body > :not(#desktopNotice) { display: none !important; }
+  #desktopNotice::backdrop { background: var(--paper); }
+  #desktopNotice[open] {
+    box-sizing: border-box;
+    width: min(100%, 360px);
+    max-width: 100%;
+    max-height: 100dvh;
+    border: 0;
+    padding: 24px;
+    background: var(--paper);
+    color: var(--ink);
+    text-align: center;
+  }
+  #desktopNotice img { display: block; margin: 0 auto 18px; }
+  #desktopTitle {
+    margin: 0;
+    font-size: var(--display);
+  }
+  #desktopMessage {
+    margin: 10px 0 0;
+    color: var(--sub);
+    font-size: var(--section);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+}

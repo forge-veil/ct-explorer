@@ -137,19 +137,25 @@ async function run() {
   assert.equal($("stateControl")["data-filtered"], "true");
   const flags = new Set();
   const settle = () => new Promise((resolve) => setTimeout(resolve, 360));
+  const startupEnd = selectedLog.kind === "Static CT" ? 512 : 600;
   fetch = async (url) => {
-    assert.match(url, /index=0&count=32/);
+    if (url.includes("/head/")) return {
+      ok: true, text: async () => selectedLog.kind === "Static CT" ? "log\n600\nroot" : '{"tree_size":600}',
+    };
+    assert.ok(url.endsWith("index=" + (startupEnd - 32) + "&count=32"));
     return {
       ok: true,
-      json: async () => [
-        { Index: 0, Kind: "Certificate", Names: ["startup.test"] },
-      ],
+      json: async () => Array.from({ length: 32 }, (_, i) => ({
+        Index: startupEnd - 32 + i, Kind: "Certificate", Names: ["startup.test"],
+      })),
     };
   };
   await settle();
   assert.match($("numbers").innerHTML, /<strong>startup.test<\/strong>/);
   assert.match($("numbers").innerHTML, /class="entryLine"/);
-  assert.equal($("index").value, "0");
+  assert.equal($("index").value, String(startupEnd - 1));
+  assert.ok($("numbers").innerHTML.startsWith('<button data-index="' + (startupEnd - 1) + '"'));
+  assert.equal($("later").disabled, true);
   $("explorer").classList = {
     contains(v) {
       return flags.has(v);
@@ -315,7 +321,7 @@ async function run() {
       },
     ],
   });
-  await $("next").onclick();
+  await $("numbers").go(1);
   assert.match($("entry").innerHTML, /Precertificate #1/);
   assert.match($("entry").innerHTML, /Test CA/);
   assert.doesNotMatch(
@@ -437,7 +443,7 @@ async function run() {
   fetch = async () => {
     throw Error("Network error");
   };
-  await $("next").onclick();
+  await $("prev").onclick();
   assert.equal($("entryTools").open, true);
   assert.equal($("loadPage")["aria-busy"], "false");
   $("index").value = "1";
@@ -455,16 +461,16 @@ async function run() {
   $("windows").click();
   assert.ok(($("rows").innerHTML.match(/<h3>/g) || []).length > 1);
   assert.ok(!$("indices").hidden);
-  assert.match($("numbers").innerHTML, /#31</);
+  assert.equal($("numbers").innerHTML, "");
   let reads = 0;
   fetch = async (url) => {
     reads++;
-    const start = reads === 1 ? 0 : 32;
+    const start = 3501950757 - 32 * reads;
     assert.ok(url.endsWith("index=" + start + "&count=32"));
     return {
       ok: true,
       json: async () =>
-        [start, start + 1].map((Index) => ({
+        Array.from({ length: 32 }, (_, i) => start + i).map((Index) => ({
           Index,
           Kind: "Certificate",
           Serial: "a",
@@ -477,30 +483,30 @@ async function run() {
   await settle();
   assert.equal(reads, 1);
   assert.match($("numbers").innerHTML, /example.test/);
-  assert.match($("entry").innerHTML, /Certificate #0/);
+  assert.match($("entry").innerHTML, /Certificate #3501950756/);
   tab("Tree");
   assert.match($("entry").innerHTML, /Final head/);
   await $("next").onclick();
   assert.match($("entry").innerHTML, /Merkle tree/);
-  assert.match($("entry").innerHTML, /Certificate #1/);
+  assert.match($("entry").innerHTML, /Certificate #3501950755/);
   tab("Overview");
   assert.equal(reads, 1);
   assert.equal($("position").max, "3501950756");
-  assert.equal($("pageCount").textContent, "2");
-  assert.equal($("pageCount").title, "2 loaded on this page");
-  $("entryFilter").value = "dns:alias.test #1";
+  assert.equal($("pageCount").textContent, "32");
+  assert.equal($("pageCount").title, "32 loaded on this page");
+  $("entryFilter").value = "dns:alias.test #3501950755";
   $("entryFilter").oninput();
   assert.match($("numbers").innerHTML, /alias.test/);
-  assert.equal($("pageCount").textContent, "1 of 2");
+  assert.equal($("pageCount").textContent, "1 of 32");
   assert.equal($("indexNote").textContent, "");
   assert.equal(reads, 1);
   $("entryFilter").value = "no such entry";
   $("entryFilter").oninput();
   assert.match($("numbers").innerHTML, /No matches/);
-  await $("later").click();
+  await $("earlier").click();
   assert.equal(reads, 2);
-  assert.match($("entry").innerHTML, /Certificate #32/);
-  assert.match($("numbers").innerHTML, /#32</);
+  assert.match($("entry").innerHTML, /Certificate #3501950724/);
+  assert.match($("numbers").innerHTML, /#3,501,950,724</);
   $("index").value = "3501950757";
   $("index").oninput();
   assert.match($("indexNote").textContent, /outside/);
@@ -511,29 +517,42 @@ async function run() {
   fetch = async (url, options) => {
     const first = Number(url.match(/index=(\d+)/)[1]);
     requests.push(first);
+    const count = Number(url.match(/count=(\d+)/)?.[1] || 1);
     return {
       ok: true,
       json: async () =>
-        Array.from({ length: 32 }, (_, i) => ({
+        Array.from({ length: count }, (_, i) => ({
           Index: first + i,
           Kind: "Certificate",
           Serial: "a",
         })),
     };
   };
+  // This final log has five entries on its oldest page.
+  await $("numbers").go(0);
+  assert.equal($("numbers").pageEnd, 5);
+  assert.equal($("earlier").disabled, true);
+  assert.match($("numbers").innerHTML, /data-index="4".*data-index="0"/);
+  await $("later").click();
+  assert.equal($("index").value, "36");
+  assert.equal($("numbers").pageStart, 5);
+  await $("earlier").click();
+  assert.equal($("index").value, "4");
+  assert.deepEqual(requests, [0, 5, 0]);
+  requests.length = 0;
   for (const n of ["6", "65", "650"]) {
     $("index").value = n;
     $("index").oninput();
   }
   await settle();
-  assert.deepEqual(requests, [640]);
+  assert.deepEqual(requests, [645]);
   assert.match($("entry").innerHTML, /Certificate #650/);
   $("position").value = "700";
   $("position").oninput();
   $("position").value = "750";
   $("position").oninput();
   await settle();
-  assert.deepEqual(requests, [640, 736]);
+  assert.deepEqual(requests, [645, 741]);
   assert.equal($("index").value, "750");
   $("index").value = "901";
   $("index").oninput();
@@ -556,7 +575,7 @@ async function run() {
   assert.match($("entry").innerHTML, /Certificate #1200/);
   assert.equal($("index").value, "1200");
   await $("loadPage").onclick();
-  assert.equal(requests.at(-1), 1184);
+  assert.equal(requests.at(-1), 1189);
   $("index").value = "1300";
   $("index").oninput();
   const before = requests.length;

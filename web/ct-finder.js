@@ -13,7 +13,8 @@ function setupEntryPane(tree, reader) {
     jump = $("index"),
     note = $("indexNote");
   numbers.go = (n) => reader.go(n);
-  let page = 0,
+  let end = tree?.tree_size,
+    page = 0,
     selected = -1;
   let loaded = new Map();
   const hint = tree
@@ -56,21 +57,28 @@ function setupEntryPane(tree, reader) {
   const filter = $("entryFilter");
   filter.value = "";
   filter.oninput = () => draw(page);
-  function draw(start) {
+  // Anchor 32-entry pages at the newest available index. Only the oldest
+  // page can be short. Unknown ranges still allow direct index lookups.
+  function draw(n) {
+    const upper = end === 0 ? 0 : end == null
+      ? Math.min(limit, (Math.floor(n / pageSize) + 1) * pageSize)
+      : end - Math.floor((end - 1 - n) / pageSize) * pageSize;
+    const start = Math.max(0, upper - pageSize);
+    numbers.pageEnd = upper;
     page = numbers.pageStart = start;
     const loadedCount = Array.from(loaded.keys()).filter(
-      (n) => n >= start && n < start + pageSize,
+      (n) => n >= start && n < upper,
     ).length;
     note.textContent = "";
     $("earlier").disabled = page === 0;
-    $("later").disabled = page + pageSize >= limit;
+    $("later").disabled = upper >= (end ?? limit);
     const term = filter.value.trim().toLowerCase();
     const terms = searchTerms(term);
     let matches = 0;
     numbers.innerHTML = Array.from(
-      { length: Math.min(pageSize, limit - page) },
+      { length: upper - start },
       (_, offset) => {
-        const n = page + offset;
+        const n = upper - 1 - offset;
         const item = loaded.get(n),
           r = item?.record;
         if (term && (!r || !matchesEntry(r, terms))) return "";
@@ -109,14 +117,27 @@ function setupEntryPane(tree, reader) {
       numbers.innerHTML = "<p>No matches on this page.</p>";
     numbers.scrollTop = 0;
   }
+  numbers.setEnd = (size) => {
+    end = size;
+    numbers.pageEnd = 0;
+    if (!size) {
+      count.textContent = "";
+      numbers.innerHTML = "";
+      $("earlier").disabled = $("later").disabled = true;
+    }
+  };
   numbers.showIndex = (n) => {
+    if (end != null && n >= end) {
+      end = undefined;
+      numbers.pageEnd = 0;
+    }
     selected = n;
     jump.value = String(n);
     locationAt(n);
     note.textContent = "";
-    if (n < page || n >= page + pageSize) {
+    if (n < page || n >= numbers.pageEnd) {
       filter.value = "";
-      draw(Math.floor(n / pageSize) * pageSize);
+      draw(n);
     }
     for (const b of numbers.children) {
       const active = Number(b.dataset.index) === n;
@@ -145,8 +166,8 @@ function setupEntryPane(tree, reader) {
     filter.value = "";
     return reader.go(start, true);
   }
-  $("earlier").onclick = () => turn(Math.max(0, page - pageSize));
-  $("later").onclick = () => turn(page + pageSize);
+  $("earlier").onclick = () => turn(page - 1);
+  $("later").onclick = () => turn(Math.min(end ?? limit, numbers.pageEnd + pageSize) - 1);
   numbers.onkeydown = (e) => {
     if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
     const b = e.target.closest("button");
@@ -160,7 +181,8 @@ function setupEntryPane(tree, reader) {
     const b = e.target.closest("button");
     if (b) choose(Number(b.dataset.index));
   };
-  draw(0);
+  if (limit) draw(0);
+  else numbers.setEnd(0);
 }
 
 function splitter(id, side, panel, min, max, sign) {

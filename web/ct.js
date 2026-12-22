@@ -249,6 +249,7 @@ function setupEntries(l, tree, field) {
     tools = $("entryTools");
   const tiled = l.kind === "Static CT";
   const limit = tree?.tree_size ?? Number.MAX_SAFE_INTEGER;
+  let latestEnd;
   const cache = new Map();
   const pageButton = $("loadPage"),
     rawLink = $("rawEntry"),
@@ -270,13 +271,14 @@ function setupEntries(l, tree, field) {
   const controls = () => {
     const n = Number(index.value);
     const valid = /^\d+$/.test(index.value) && n < limit;
+    if (valid && n >= latestEnd) latestEnd = undefined;
     read.disabled = !valid || (!allowed && !cache.has(n));
     pageButton.disabled = !allowed || limit === 0;
     $("importEntry").disabled = picker.disabled = !valid;
     if (valid) rawURL(n, Math.min(32, limit - n));
     else rawLink.hidden = true;
-    prev.disabled = read.disabled || n === 0;
-    next.disabled = read.disabled || n + 1 >= limit;
+    prev.disabled = read.disabled || n + 1 >= (latestEnd ?? limit);
+    next.disabled = read.disabled || n === 0;
   };
   index.value = "0";
   index.disabled = false;
@@ -304,7 +306,7 @@ function setupEntries(l, tree, field) {
     $("numbers").showIndex(n);
     const cached = !file && !force && cache.has(n);
     const start = !file && !cached ? $("numbers").pageStart : n;
-    const count = Math.min(32, limit - start);
+    const count = !file && !cached ? $("numbers").pageEnd - start : Math.min(32, limit - start);
     rawURL(start, count);
     trace.textContent = file ? "Imported file" : cached ? "In memory" : "";
     pathFor(l);
@@ -403,7 +405,38 @@ function setupEntries(l, tree, field) {
       }
     }
   }
+  async function latest() {
+    cancel();
+    const request = (pending = new AbortController());
+    pageButton.setAttribute("aria-busy", "true");
+    $("indexNote").textContent = "Finding latest entry…";
+    try {
+      const end = await readableEnd(l, request.signal);
+      if (pending !== request) return;
+      latestEnd = end;
+      $("numbers").setEnd(end);
+      if (!end) {
+        index.value = "";
+        controls();
+        $("indexNote").textContent = tiled ? "No completed tile yet." : "This log is empty.";
+        return;
+      }
+      index.value = String(end - 1);
+      controls();
+      return open(0, true);
+    } catch (error) {
+      if (pending !== request) return;
+      $("indexNote").textContent = error instanceof VerificationRequired
+        ? error.message : "Latest entry unavailable. Retry or enter an index.";
+    } finally {
+      if (pending === request) {
+        pending = null;
+        pageButton.setAttribute("aria-busy", "false");
+      }
+    }
+  }
   pageButton.onclick = () => {
+    if (!index.value || (!tree && Number(index.value) === latestEnd - 1)) return latest();
     const n = Number(index.value);
     if (!Number.isSafeInteger(n) || n < 0 || n >= limit || !index.value)
       index.value = String($("numbers").pageStart);
@@ -420,8 +453,8 @@ function setupEntries(l, tree, field) {
     revealDetail();
     return open(0);
   };
-  prev.onclick = () => open(-1);
-  next.onclick = () => open(1);
+  prev.onclick = () => open(1);
+  next.onclick = () => open(-1);
   index.onkeydown = (e) => {
     if (e.key === "Enter") open(0);
   };
@@ -430,6 +463,14 @@ function setupEntries(l, tree, field) {
     updateHead(sth) {
       fetchedHead = sth;
       refreshTree?.();
+    },
+    queueLatest() {
+      cancel();
+      index.value = "";
+      controls();
+      $("numbers").innerHTML = "";
+      $("earlier").disabled = $("later").disabled = true;
+      timer = setTimeout(latest, 180);
     },
     queue(n, delay = 300) {
       cancel();
@@ -523,7 +564,7 @@ function select(l) {
  <dl class="properties logFacts">${field("Expiry dates", l.start ? date(l.start) + " – " + date(Date.parse(l.end) - 1) : "Unspecified")}
  ${tree ? field("Final entries", tree.tree_size.toLocaleString("en-US")) : ""}</dl>
  <section id="browse">
- <div class="entryTitle"><h3>Selected entry</h3><div class="jump"><button id="prev" aria-label="Previous entry">${ctGlyph("prev", 16)}</button><button id="next" aria-label="Next entry">${ctGlyph("next", 16)}</button></div></div>
+ <div class="entryTitle"><h3>Selected entry</h3><div class="jump"><button id="prev" aria-label="Newer entry" title="Newer entry">${ctGlyph("prev", 16)}</button><button id="next" aria-label="Older entry" title="Older entry">${ctGlyph("next", 16)}</button></div></div>
  <div role="status" id="entry"></div>
  <details id="entryTools"><summary>Import and request details</summary>
  <p id="help"></p>
@@ -557,7 +598,7 @@ function select(l) {
   const reader = setupEntries(l, tree, field);
   setupEntryPane(tree, reader);
   $("numbers").inspect = (record, proof) => reader.inspect(record, proof);
-  if (!$("loadPage").disabled && tree?.tree_size !== 0) reader.queue(0, 180);
+  if (!$("loadPage").disabled && tree?.tree_size !== 0) reader.queueLatest();
   head.onclick = async () => {
     head.disabled = true;
     out.textContent = "Contacting the selected log…";

@@ -169,26 +169,6 @@ function certificateIndex() {
   };
 }
 
-async function recentRange(log, signal) {
-  const tiled = log.kind === "Static CT";
-  let size = log.info.final_tree_head?.tree_size;
-  if (size == null) {
-    const url = "/ct-api/head/" + encodeURIComponent(log.raw.name);
-    const response = await ctFetch(url, {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
-      cache: "no-store",
-    });
-    if (!response.ok) throw Error("Tree head unavailable");
-    const raw = await response.text();
-    size = tiled ? Number(raw.split("\n")[1]) : JSON.parse(raw).tree_size;
-  }
-  if (!Number.isSafeInteger(size) || size <= 0)
-    throw Error("No readable tree size");
-  const end = tiled ? Math.floor(size / 256) * 256 : size;
-  if (!end) throw Error("No completed tile");
-  return [Math.max(0, end - 32), end];
-}
-
 async function collectEntries(log, start, end, signal, save) {
   let cursor = start;
   while (cursor < end) {

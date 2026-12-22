@@ -7,21 +7,29 @@
     <link rel="icon" href="ct-mark.svg" />
     <script src="ct-appearance.js"></script>
     <link rel="stylesheet" href="ct.css" />
-    <script defer src="ct-data.js"></script>
-    <script defer src="ct-reader.js"></script>
-    <script defer src="ct-tree.js"></script>
-    <script defer src="ct-navigation.js"></script>
-    <script defer src="ct.js"></script>
-    <script defer src="ct-measures.js"></script>
-    <script defer src="ct-analytics.js"></script>
-    <script defer src="ct-finder.js"></script>
-    <script defer src="ct-search.js"></script>
-    <script defer src="ct-export.js"></script>
-    <script defer src="ct-review.js"></script>
-    <script defer src="ct-locate.js"></script>
-    <script defer src="ct-tour.js"></script>
+    <template id="desktopScripts">
+      <script src="ct-data.js"></script>
+      <script src="ct-reader.js"></script>
+      <script src="ct-tree.js"></script>
+      <script src="ct-navigation.js"></script>
+      <script src="ct.js"></script>
+      <script src="ct-measures.js"></script>
+      <script src="ct-analytics.js"></script>
+      <script src="ct-finder.js"></script>
+      <script src="ct-search.js"></script>
+      <script src="ct-export.js"></script>
+      <script src="ct-review.js"></script>
+      <script src="ct-locate.js"></script>
+      <script src="ct-tour.js"></script>
+    </template>
+    <script defer src="ct-viewport.js"></script>
   </head>
   <body>
+    <dialog id="desktopNotice" aria-labelledby="desktopTitle" aria-describedby="desktopMessage">
+      <img src="ct-mark.svg" width="72" height="72" alt="" />
+      <h1 id="desktopTitle">CT Explorer needs a wider screen</h1>
+      <p id="desktopMessage">Open this page on a computer or widen your window to at least 960 pixels.</p>
+    </dialog>
     <svg
       class="glyphSheet"
       aria-hidden="true"
@@ -518,7 +526,7 @@
                 >
                   <use href="#glyph-refresh" />
                 </svg></button
-              ><button id="earlier" aria-label="Previous page">
+              ><button id="later" aria-label="Newer entries" title="Newer entries">
                 <svg
                   aria-hidden="true"
                   class="glyph"
@@ -528,7 +536,7 @@
                 >
                   <use href="#glyph-prev" />
                 </svg></button
-              ><button id="later" aria-label="Next page">
+              ><button id="earlier" aria-label="Older entries" title="Older entries">
                 <svg
                   aria-hidden="true"
                   class="glyph"

@@ -2,6 +2,8 @@
 
 ## Log directory
 
+**Entries** opens at the highest readable index and lists up to 32 entries per page, newest index first. Use the right arrow for older entries and the left arrow for newer ones. Refresh at the latest index to check for additions. Static CT browsing stops at the last complete 256-entry tile. Index order can differ from timestamp order.
+
 CT Explorer starts with [Chrome’s all-logs directory](https://www.gstatic.com/ct/log_list/v3/all_logs_list.json) version 101.5 from December 20, 2026. This includes logs outside Chrome’s trusted set. The bars show certificate expiration windows in UTC. The state view lists the latest dated state in each record. It cannot reconstruct earlier transitions.
 
 **Activity** compares the latest total with additions over 24 hours, 7 days, 30 days or 365 days. The first range uses hourly checks. Longer ranges use the last observation of each completed UTC day. The annual chart groups daily changes into ten-day bars, with a shorter final bar. All visible logs share a scale. Gaps mark incomplete intervals. A dot beside a count means partial coverage. Select a bar to highlight its readings, or focus a log and press Enter to inspect all checks. Select the log name to browse entries.
