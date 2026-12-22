@@ -17,6 +17,7 @@
     <script defer src="ct-finder.js"></script>
     <script defer src="ct-search.js"></script>
     <script defer src="ct-export.js"></script>
+    <script defer src="ct-review.js"></script>
     <script defer src="ct-locate.js"></script>
     <script defer src="ct-tour.js"></script>
   </head>
@@ -454,6 +455,11 @@
               <summary>Find an entry on this page</summary>
               <p>Filter checks up to 32 loaded entries. Try a domain, issuer, fingerprint or serial number. To jump beyond this page, enter an index in the # field.</p>
               <p>Use <code>#12</code> for an exact index, <code>00:AB:12</code> for a hex serial or <code>serial:dec:43794</code> for decimal.</p>
+            </details>
+            <details name="helpTopic">
+              <summary>Review a certificate</summary>
+              <p>In Locate results, open Certificate. History compares issuances for a DNS name. Policy explains which embedded timestamps count.</p>
+              <p>Choose Evidence to save verified proofs. Reopen it in Locate → Certificate → Verify saved evidence.</p>
             </details>
             <details name="helpTopic">
               <summary>Compare key curves</summary>
@@ -894,6 +900,10 @@
       </div>
       <div id="locateForm">
         <ol id="lookupSteps" aria-label="Lookup progress"></ol>
+        <p id="lookupClearance" role="alert" hidden>
+          <a href="/ct-api/browser-check" target="_blank" rel="noreferrer">Complete Cloudflare’s check ↗</a>
+          then return here and retry. Your input stays in this tab.
+        </p>
         <section id="lookupActivity" hidden aria-label="Lookup activity">
           <div class="activityHeading">
             <div>
@@ -1003,6 +1013,13 @@
                 Remove
               </button>
             </div>
+            <details class="replayBundle">
+              <summary>Verify saved evidence</summary>
+              <p>The file goes to this CT Explorer server for verification against bundled log keys. No log requests are made. Use public evidence only.</p>
+              <input type="file" id="evidenceFile" accept=".json,application/json" hidden>
+              <button type="button" id="openEvidence">Open evidence…</button>
+              <div id="evidenceResult" role="status"></div>
+            </details>
             <button
               id="exportHelp"
               aria-expanded="false"
@@ -1166,13 +1183,51 @@
             <svg class="glyph" width="15" height="15" aria-hidden="true"><use href="#glyph-close" /></svg>
           </button>
         </div>
-        <div id="chainPicker" hidden>
-          <div id="chainCertificate" role="radiogroup" aria-label="Certificate hierarchy"></div>
+        <div id="certificateTabs" class="switch" role="group" aria-label="Certificate views" hidden>
+          <button type="button" id="certDetailsTab" aria-controls="certDetails">Details</button>
+          <button type="button" id="issueHistoryTab" aria-controls="issueHistory">History</button>
+          <button type="button" id="browserPolicyTab" aria-controls="browserPolicy">Policy</button>
+          <button type="button" id="proofExportTab" aria-controls="proofExport">Evidence</button>
         </div>
-        <div id="certificateBody" tabindex="0" aria-label="Certificate fields">
-          <div id="certificateFields"></div>
-          <div id="websiteChain"></div>
-        </div>
+        <section id="certDetails" aria-label="Certificate details">
+          <div id="chainPicker" hidden>
+            <div id="chainCertificate" role="radiogroup" aria-label="Certificate hierarchy"></div>
+          </div>
+          <div id="certificateBody" tabindex="0" aria-label="Certificate fields">
+            <div id="certificateFields"></div>
+            <div id="websiteChain"></div>
+          </div>
+        </section>
+        <section class="review" id="issueHistory" aria-label="Issuance history" hidden>
+          <label for="historyName">DNS name</label>
+          <span class="findSelect">
+            <select id="historyName"></select>
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 4l4 4 4-4"/>
+            </svg>
+          </span>
+          <div id="historyRows" aria-live="polite"></div>
+        </section>
+        <section class="review" id="browserPolicy" aria-label="Browser CT policy" hidden>
+          <p>Embedded timestamps only. This check doesn’t establish browser trust.</p>
+          <p id="policyCheck" hidden><a href="/ct-api/browser-check" target="_blank" rel="noreferrer">Complete Cloudflare’s check ↗</a> before retrying.</p>
+          <button type="button" id="retryPolicy" hidden>Retry log lists</button>
+          <div id="policyRows" aria-live="polite"></div>
+          <details>
+            <summary>What’s excluded?</summary>
+            <p>These checks omit timestamps delivered through TLS or OCSP, browser exceptions and certificate trust.</p>
+          </details>
+        </section>
+        <section class="review" id="proofExport" aria-label="Evidence bundle" hidden>
+          <div id="proofScope"></div>
+          <button id="saveProofs" type="button">Save evidence…</button>
+          <div id="proofTimeline"></div>
+          <details>
+            <summary>Verify saved evidence</summary>
+            <p>Open the file in Locate → Certificate → Verify saved evidence, or run this command offline.</p>
+            <code>ct-explorer -verify-evidence ct-evidence.json</code>
+          </details>
+        </section>
       </section>
     </dialog>
     <dialog id="ctTour" aria-labelledby="tourTitle" aria-describedby="tourCopy">
@@ -1223,7 +1278,7 @@
     >
       <h2 id="verifyTitle">Verify your browser</h2>
       <p id="verifyDescription">
-        Open the check in a new tab. When you see the API response, return here
+        Complete Cloudflare’s check in a new tab, then return here
         and retry your request.
       </p>
       <div>

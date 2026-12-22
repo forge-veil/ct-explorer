@@ -107,6 +107,7 @@ for (const f of [
   "ct-finder",
   "ct-search",
   "ct-export",
+  "ct-review",
   "ct-locate",
 ])
   vm.runInContext(fs.readFileSync("web/" + f + ".js", "utf8"), ctx);
@@ -1316,6 +1317,11 @@ async function run() {
   assert.equal($("lookupOrganization").textContent, "Apple Inc.");
   assert.doesNotMatch($("sightings").innerHTML, /SERIALNUMBER=C0806592/);
   assert.match($("lookupSummary").textContent, /No embedded timestamps/);
+  assert.equal($("issueHistoryTab").hidden, false);
+  assert.equal($("browserPolicyTab").hidden, false);
+  assert.equal($("proofExportTab").hidden, true);
+  assert.equal($("issueHistory").hidden, true);
+  assert.equal($("browserPolicy").hidden, true);
   assert.equal($("inspectCertificate").hidden, false);
   $("inspectCertificate").click();
   assert.equal($("certificateDrawer").hidden, false);
@@ -1337,6 +1343,11 @@ async function run() {
     $("chainCertificate").onchange({ target });
   };
   selectCertificate("1");
+  await $("issueHistoryTab").click();
+  assert.equal($("certificateTitle").textContent, "apple.com");
+  assert.equal($("certDetails").hidden, true);
+  $("certDetailsTab").click();
+  assert.equal($("certDetails").hidden, false);
   assert.match($("certificateFields").innerHTML, /CA certificate/);
   assert.match($("certificateFields").innerHTML, /f00d/);
   assert.doesNotMatch($("certificateFields").innerHTML, /deadbeef/);

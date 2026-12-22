@@ -17,6 +17,7 @@ import (
 //go:embed web/ct-data.js
 var directory []byte
 
+const appleListURL = "https://valid.apple.com/ct/log_list/current_log_list.json"
 const listURL = "https://www.gstatic.com/ct/log_list/v3/all_logs_list.json"
 
 type ctLog struct {
@@ -49,7 +50,7 @@ func packagedDirectory() ctDirectory {
 
 func ctSources() map[string]string {
 	d := packagedDirectory()
-	sources := map[string]string{"/ct-api/list": listURL}
+	sources := map[string]string{"/ct-api/list": listURL, "/ct-api/apple-list": appleListURL}
 	for _, o := range d.Operators {
 		for _, l := range o.Logs {
 			sources["/ct-api/head/"+l.Name] = l.URL + "ct/v1/get-sth"

@@ -51,7 +51,10 @@
       : pem.hidden ? $("pickCert") : pem;
     input.focus({ preventScroll: true });
   };
+  const review = lookupReview();
   function reset() {
+    review.reset();
+    $("lookupClearance").hidden = true;
     toggleCertificate(false, false);
     setCertificates([], "");
     $("certificateFields").innerHTML = "";
@@ -421,7 +424,7 @@
     $("pickCert").focus();
   };
   $("locateInputs").oninput = (event) => {
-    if (event.target !== issuer) reset();
+    if (event.target !== issuer && event.target !== $("evidenceFile")) reset();
   };
   fileInput.onchange = () => {
     if (!fileInput.files.length) return;
@@ -705,6 +708,7 @@
     $("lookupSubject").textContent = mode === "hash"
       ? (certificates.length ? certificateLabel(certificates[0]) : first?.Names?.[0] || first?.Subject || "Merkle leaf")
       : name || certificates[0]?.DNS?.[0] || first?.Names?.[0] || organization || "Certificate";
+    review.show(data, mode === "hash", mode === "website" ? $("websiteName").value.trim() : "", logs);
     $("lookupOrganization").hidden = !organization || organization === $("lookupSubject").textContent;
     $("lookupOrganization").textContent = organization || "";
     $("lookupSummary").className = verified && verified === sightings.length ? "allVerified" : "";
@@ -806,7 +810,7 @@
     if (
       event.key === "Enter" &&
       event.target.tagName === "INPUT" &&
-      event.target.type !== "file"
+      event.target.type !== "file" && event.target.type !== "radio"
     ) {
       event.preventDefault();
       run.click();

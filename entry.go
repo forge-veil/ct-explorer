@@ -36,7 +36,9 @@ func entryURL(head, index string) (string, uint64, bool) {
 
 type entry struct {
 	Index                                                        uint64
-	IssuanceHash                                                 string `json:",omitempty"`
+	PublicKeyHash                                                string   `json:",omitempty"`
+	OtherNames                                                   []string `json:",omitempty"`
+	IssuanceHash                                                 string   `json:",omitempty"`
 	Kind, Timestamp, LeafHash                                    string
 	DER, Leaf                                                    []byte
 	Subject, Issuer, Serial, From, Until, Fingerprint, Algorithm string
@@ -180,6 +182,8 @@ func readEntry(data []byte, index uint64, static bool) (entry, error) {
 			e.Subject = cert.Subject.String()
 			e.Issuer = cert.Issuer.String()
 			e.Names = cert.DNSNames
+			e.PublicKeyHash = fmt.Sprintf("%x", sha256.Sum256(cert.RawSubjectPublicKeyInfo))
+			e.OtherNames = otherNames(cert)
 			e.Serial = cert.SerialNumber.Text(16)
 			e.Algorithm = cert.SignatureAlgorithm.String()
 			e.PublicKeyAlgorithm = cert.PublicKeyAlgorithm.String()

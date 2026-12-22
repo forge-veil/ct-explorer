@@ -157,10 +157,12 @@ func (h *issuerHints) candidates(issuer string) [][32]byte {
 }
 
 type sighting struct {
-	LogID string
-	Error string    `json:",omitempty"`
-	Proof *evidence `json:",omitempty"`
-	Entry *entry    `json:",omitempty"`
+	SCTTime   uint64 `json:",omitempty"`
+	SCTStatus string `json:",omitempty"`
+	LogID     string
+	Error     string    `json:",omitempty"`
+	Proof     *evidence `json:",omitempty"`
+	Entry     *entry    `json:",omitempty"`
 }
 
 func (l ctLog) locate(ctx context.Context, s receipt, tbs, issuer []byte, h *tlog.Hash, idx int64) (result sighting) {
@@ -174,6 +176,10 @@ func (l ctLog) locate(ctx context.Context, s receipt, tbs, issuer []byte, h *tlo
 		}
 	}()
 	result.LogID = s.id
+	if tbs != nil {
+		result.SCTTime = binary.BigEndian.Uint64(s.timestamp)
+		result.SCTStatus = "unknown"
+	}
 	if l.ID == "" {
 		result.Error = "Log missing from the bundled directory."
 		return
@@ -189,9 +195,11 @@ func (l ctLog) locate(ctx context.Context, s receipt, tbs, issuer []byte, h *tlo
 		if issuer != nil {
 			leaf := s.leaf(tbs, issuer)
 			if !l.verify(leaf, s.signature) {
+				result.SCTStatus = "invalid"
 				result.Error = "SCT signature does not match the certificate and issuer."
 				return
 			}
+			result.SCTStatus = "verified"
 			hash := tlog.RecordHash(leaf)
 			h = &hash
 		} else if l.Monitor == "" {
@@ -211,6 +219,9 @@ func (l ctLog) locate(ctx context.Context, s receipt, tbs, issuer []byte, h *tlo
 			result.Error = "The logged precertificate does not match this SCT."
 			return
 		}
+	}
+	if tbs != nil {
+		result.SCTStatus = "verified"
 	}
 	p.SCTVerified = tbs != nil
 	result.Proof, result.Entry = &p, &e
@@ -243,9 +254,10 @@ type locateRequest struct {
 	Index               *int64
 }
 type lookup struct {
-	Certificates []certificateInfo `json:",omitempty"`
-	CommonName   string            `json:",omitempty"`
-	Organization []string          `json:",omitempty"`
+	CertificateDER []byte            `json:",omitempty"`
+	Certificates   []certificateInfo `json:",omitempty"`
+	CommonName     string            `json:",omitempty"`
+	Organization   []string          `json:",omitempty"`
 
 	Calls        []lookupCall
 	IssuanceHash string `json:",omitempty"`
@@ -317,6 +329,7 @@ func findCertificate(ctx context.Context, q locateRequest, logs map[string]ctLog
 	for _, c := range chain {
 		out.Certificates = append(out.Certificates, describeCertificate(c))
 	}
+	out.CertificateDER = cert.Raw
 	leaf := out.Certificates[0]
 	out.Subject = leaf.Subject.DistinguishedName
 	out.CommonName = leaf.Subject.CommonName

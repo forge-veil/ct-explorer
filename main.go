@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"flag"
 	"io/fs"
 	"log"
@@ -20,7 +21,23 @@ var assets embed.FS
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "HTTP listen address (host:port)")
 	depth := flag.Int("ct-depth", 256, "recent entries per usable CT log at startup (0 disables, maximum 4096)")
+	verify := flag.String("verify-evidence", "", "Verify a CT Explorer proof bundle offline and exit")
 	flag.Parse()
+	if *verify != "" {
+		file, err := os.Open(*verify)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer file.Close()
+		result, err := verifyBundle(file, lookupLogs())
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *depth < 0 || *depth > 4096 {
 		log.Fatal("ct-depth must be 0–4096")
 	}
@@ -62,7 +79,7 @@ func allowedBrowserRequest(r *http.Request, hosted bool) bool {
 	if origin != "" && origin != expected {
 		return false
 	}
-	if (r.URL.Path == "/ct-api/locate" || r.URL.Path == "/ct-api/website" || hosted && r.Method == http.MethodPost) && origin != expected {
+	if (r.URL.Path == "/ct-api/locate" || r.URL.Path == "/ct-api/evidence" || r.URL.Path == "/ct-api/website" || hosted && r.Method == http.MethodPost) && origin != expected {
 		return false
 	}
 	return site == "" || site == "same-origin" || site == "none"
@@ -120,7 +137,7 @@ func explorerRoutes(hosted bool) http.Handler {
 			}
 			if hosted {
 				pool := slots
-				if r.URL.Path == "/ct-api/decode" {
+				if r.URL.Path == "/ct-api/decode" || r.URL.Path == "/ct-api/evidence" {
 					pool = imports
 				}
 				select {
@@ -143,6 +160,10 @@ func explorerRoutes(hosted bool) http.Handler {
 					return
 				}
 				sites.ServeHTTP(w, r)
+				return
+			}
+			if r.URL.Path == "/ct-api/evidence" {
+				serveEvidence(w, r)
 				return
 			}
 			if r.URL.Path == "/ct-api/locate" {

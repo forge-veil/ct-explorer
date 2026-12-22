@@ -114,7 +114,7 @@ async function verify() {
   elements.verifyLater.onclick();
   await assert.rejects(request(), VerificationRequired);
   assert.equal(prompts, 2);
-  assert.match(elements.verifyReload.href, /^\/ct-api\/entry\//);
+  assert.equal(elements.verifyReload.href, "/ct-api/browser-check");
   elements.verifyReload.onclick();
   globalThis.fetch = async () => ({
     status: 403,
@@ -127,7 +127,14 @@ async function verify() {
     requestEntries(modern, 257, 1, { size: 12 }),
     VerificationRequired,
   );
-  assert.equal(elements.verifyReload.href, "/ct-api/index");
+  assert.equal(elements.verifyReload.href, "/ct-api/browser-check");
+  elements.verifyLater.onclick();
+  elements.locate = { open: true };
+  elements.lookupClearance = { hidden: true };
+  await assert.rejects(request(), VerificationRequired);
+  assert.equal(elements.lookupClearance.hidden, false);
+  assert.equal(prompts, 3);
+  assert.equal(elements.verifyBrowser.open, false);
   assert.equal(reloads, 0);
   assert.equal(uploads, 1);
 }

@@ -209,6 +209,16 @@ func TestLocate(t *testing.T) {
 					t.Fatal(err)
 				}
 				s := resp.Results[0]
+				if success && s.Proof != nil {
+					b := proofBundle{Format: "ct-explorer/v1", CertificateDER: resp.CertificateDER, Proofs: []bundleProof{{s.LogID, s.Entry.Leaf, *s.Proof}}}
+					if len(q.Certificate) > 0 {
+						b.Fingerprint = resp.Fingerprint
+						if s.SCTStatus != "verified" {
+							t.Fatal("SCT not evaluated")
+						}
+					}
+					testBundle(t, b, l)
+				}
 				if success && s.Proof != nil && s.Proof.SCTVerified != (len(q.Certificate) > 0) {
 					t.Fatal("unexpected SCT verification status")
 				}

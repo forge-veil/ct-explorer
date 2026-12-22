@@ -3,7 +3,7 @@
 // discards cookies. Never replay a request or an upload on a challenge.
 class VerificationRequired extends Error {
   constructor() {
-    super("Complete the browser check in the new tab, then return and retry.");
+    super("Cloudflare requested an additional browser check.");
   }
 }
 
@@ -31,11 +31,14 @@ async function ctFetch(url, options) {
     }
   }
   if (!challenged) return response;
+  if (document.getElementById("locate")?.open) {
+    document.getElementById("lookupClearance").hidden = false;
+    throw new VerificationRequired();
+  }
   const dialog = document.getElementById("verifyBrowser");
   if (!dialog.open) {
     const verify = document.getElementById("verifyReload");
-    verify.href =
-      !options?.method || options.method === "GET" ? url : "/ct-api/index";
+    verify.href = "/ct-api/browser-check";
     verify.onclick = () => dialog.close();
     document.getElementById("verifyLater").onclick = () => dialog.close();
     dialog.showModal();

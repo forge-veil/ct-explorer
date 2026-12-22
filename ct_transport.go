@@ -44,7 +44,7 @@ func (t ctTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.Method != http.MethodGet || u.Scheme != "https" || u.User != nil || (req.Host != "" && req.Host != u.Host) || u.Fragment != "" || u.EscapedPath() != u.Path || path.Clean(u.Path) != u.Path || strings.Contains(u.Path, "\\") {
 		return nil, errCTDestination
 	}
-	if u.String() == listURL {
+	if u.String() == listURL || u.String() == appleListURL {
 		return t.next.RoundTrip(req)
 	}
 	for _, prefix := range t.prefixes[u.Host] {

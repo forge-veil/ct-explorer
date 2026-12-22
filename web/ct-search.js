@@ -1015,6 +1015,7 @@ globalThis.ctIndex = certificateIndex();
       startup.abort();
       $("startupNote").textContent = "";
       await ctIndex.clear();
+      recentIssues.clear();
       await search();
     } catch {
       $("scanNote").textContent = "Could not clear the local index.";

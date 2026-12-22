@@ -7,6 +7,7 @@ for (const page of ["index.html", "ct.html"]) {
   const html = fs.readFileSync("web/" + page, "utf8");
   for (const [, url] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
     if (/^(https?:|#|mailto:)/.test(url)) continue;
+    if (url === "/ct-api/browser-check") continue;
     const file = "web/" + url.split(/[?#]/)[0];
     assert.ok(fs.existsSync(file), page + " references missing " + file);
   }

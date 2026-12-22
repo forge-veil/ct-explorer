@@ -456,7 +456,7 @@ function tourSpotlight(dialog) {
       "chain",
       "Certificate chain",
       "Who signed the certificate?",
-      "From Sightings, choose Certificate. The website’s leaf sits below its issuer. The trusted root at the top comes from the lookup server’s trust store.",
+      "From Sightings, open Certificate → Details. The website’s leaf sits below its issuer. The trusted root at the top comes from the lookup server’s trust store.",
       "Select a row to inspect its names, dates and public key. This chain shows who signed what. The Merkle tree shows what was logged.",
     ],
     [

@@ -34,7 +34,7 @@ func TestCTNetworkBoundary(t *testing.T) {
 	}
 	for _, head := range sources {
 		check(head, true)
-		if head == listURL {
+		if head == listURL || head == appleListURL {
 			continue
 		}
 		url, _, ok := entryURL(head, "1234567")
@@ -49,6 +49,7 @@ func TestCTNetworkBoundary(t *testing.T) {
 		}
 	}
 	for _, endpoint := range []string{
+		appleListURL + "?url=bad", "https://valid.apple.com/other",
 		"https://example.org/ct/v1/get-sth", "https://www.gstatic.com/other", "https://storage.googleapis.com/other/tile/0/000",
 		"https://ct.googleapis.com/logs/us1/argon2026h2/ct/v1/../get-sth",
 		"https://ct.googleapis.com/logs/us1/argon2026h2/ct/v1/%2e%2e/get-sth",

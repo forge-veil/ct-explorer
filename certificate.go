@@ -34,6 +34,20 @@ type certificateInfo struct {
 	Version                            int
 }
 
+func otherNames(cert *x509.Certificate) []string {
+	var out []string
+	for _, ip := range cert.IPAddresses {
+		out = append(out, "IP: "+ip.String())
+	}
+	for _, email := range cert.EmailAddresses {
+		out = append(out, "Email: "+email)
+	}
+	for _, uri := range cert.URIs {
+		out = append(out, "URI: "+uri.String())
+	}
+	return out
+}
+
 func describeCertificate(cert *x509.Certificate) certificateInfo {
 	info := certificateInfo{
 		Subject: describeName(cert.Subject), Issuer: describeName(cert.Issuer),

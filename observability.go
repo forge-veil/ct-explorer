@@ -53,7 +53,7 @@ func observeAPI(next http.Handler, logger *slog.Logger) http.Handler {
 		start := time.Now()
 		op, _, _ := strings.Cut(path, "/")
 		switch op {
-		case "head", "entry", "locate", "website", "decode", "index":
+		case "head", "entry", "locate", "website", "decode", "index", "evidence", "apple-list":
 		default:
 			op = "other"
 		}

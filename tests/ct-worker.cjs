@@ -123,6 +123,9 @@ async function test() {
   env.TURNSTILE_SECRET_KEY = "secret";
   assert.equal((await send("/ct-api/website", post, "POST")).status, 403);
   assert.deepEqual(await (await send("/ct-api/website-config")).json(), { sitekey: "site" });
+  const clearance = await send("/ct-api/browser-check");
+  assert.equal(clearance.status, 200);
+  assert.match(await clearance.text(), /Return to the original tab/);
   const originalFetch = globalThis.fetch;
   let check = { success: true, hostname: "wrong.test", action: "website" };
   globalThis.fetch = async (url, options) => {
@@ -166,6 +169,11 @@ async function test() {
     assert.equal((await lookup()).status, 429);
     assert.equal(handshakes, 1);
     assert.equal(calls, 3);
+    ok = true;
+    assert.equal((await send("/ct-api/evidence", post, "POST")).status, 200);
+    assert.equal(seen.at(-1), "UPLOADS");
+    assert.equal((await send("/ct-api/evidence", {...post,Origin:"https://other.test"}, "POST")).status, 403);
+    assert.equal((await send("/ct-api/evidence", {...post,"Content-Length":String((8<<20)+1)}, "POST")).status, 413);
   } finally {
     globalThis.fetch = originalFetch;
     console.log = originalLog;

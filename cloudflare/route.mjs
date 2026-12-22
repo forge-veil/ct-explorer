@@ -3,6 +3,7 @@ const site = "https://ct-explorer.app";
 const uploads = new Map([
   ["/ct-api/website", ["application/json", 1024]],
   ["/ct-api/locate", ["application/json", 2 << 20]],
+  ["/ct-api/evidence", ["application/json", 8 << 20]],
   ["/ct-api/decode", ["application/octet-stream", 8 << 20]],
 ]);
 
@@ -14,7 +15,7 @@ function reject(status, message, headers = {}) {
 }
 
 const lookupID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const operations = new Set(["website", "website-config", "locate", "entry", "head", "index", "decode"]);
+const operations = new Set(["website", "website-config", "locate", "entry", "head", "index", "decode", "evidence", "apple-list"]);
 
 export async function route(request, env) {
   const start = Date.now();
@@ -85,6 +86,10 @@ async function handle(request, env, report) {
         "Retry-After": "60",
       });
     }
+    if (url.pathname === "/ct-api/browser-check")
+      return new Response("CT Explorer can be reached. Return to the original tab and retry your request.", {
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      });
     if (website || url.pathname === "/ct-api/website-config") {
       const start = Date.now();
       function failed(reason, status = 403, upstreamStatus) {

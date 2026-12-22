@@ -14,7 +14,7 @@ type mockSource func(*http.Request) (*http.Response, error)
 
 func (f mockSource) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 func TestCT(t *testing.T) {
-	if len(sources) != 167 {
+	if len(sources) != 168 {
 		t.Fatal(len(sources))
 	}
 	old := client.Transport
@@ -23,6 +23,7 @@ func TestCT(t *testing.T) {
 		path, suffix string
 		status       int
 	}{
+		{"/ct-api/apple-list", "/current_log_list.json", 200},
 		{"/ct-api/list", "/all_logs_list.json", 200},
 		{"/ct-api/head/google_argon2026h2", "/ct/v1/get-sth", 200},
 		{"/ct-api/head/google_parcelyard2026h2", "/checkpoint", 200},

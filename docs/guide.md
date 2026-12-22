@@ -48,6 +48,35 @@ For [RFC 6962](https://www.rfc-editor.org/rfc/rfc6962.html) embedded SCTs, the s
 
 A successful lookup establishes inclusion at that tree size. It does not establish that the log remains consistent, authenticate extra chain data, validate uploaded certificate trust, or find every other log submission. A missing proof can reflect merge delay, a retired endpoint or missing issuer information.
 
+### Issuance history
+
+In Locate results, open **Certificate → History**. Select a DNS name to compare distinct issuances by the start of their validity periods. A wildcard matches the same wildcard in history. An exact name and a wildcard are separate histories. The comparison uses indexed entries and metadata from up to 64 recent certificate lookups in this tab. To compare two public certificates directly, locate them in sequence. Reloading drops the tab history. Clearing the search index clears it too.
+
+The timeline marks the selected certificate and shows the newest validity start first. Rows with the same start date show UTC times. Identical start times give no ordering, so those rows skip the comparison. Other rows compare against the next older issuance. A later expiry suggests a possible renewal. Certificates can also overlap, be reissued or serve different infrastructure. An issuer change uses the issuer distinguished name. A key rotation compares SHA-256 fingerprints of SubjectPublicKeyInfo. Expand the row to inspect the issuer, serial, key fingerprint and added or removed DNS, IP, email and URI names. Older records may have only DNS names and no key fingerprint. Matching logged signed fields group precertificates with final certificates when available. Supplementary precertificate metadata is unverified. History is partial and shows at most 50 rows near the selection.
+
+### Browser CT policy
+
+Open **Certificate → Policy** after a Website or Certificate lookup. The server fetches the fixed [Chrome](https://www.gstatic.com/ct/log_list/v3/all_logs_list.json) and [Apple](https://valid.apple.com/ct/log_list/current_log_list.json) log lists on demand without sending the lookup name or certificate to either list provider. The app evaluates the embedded timestamps against each list. A log can sign an SCT even when its inclusion proof is temporarily unavailable.
+
+- [Chrome](https://googlechrome.github.io/CertificateTransparency/ct_policy.html) requires two distinct eligible logs through 180 days and three for longer lifetimes, with two operators and at least one current log. The check accounts for previous operators and uses the earliest verified embedded SCT for retirement comparisons.
+- [Apple policy 1.1](https://github.com/apple/apple-root-program/blob/main/ct/ct-policy.md) counts up to one SCT per operator for the two-log tier through 180 days and two per operator for the three-log tier through 398 days. It uses inclusive lifetime and the individual SCT time for retired logs. At least one current log is required. Longer lifetimes are outside this table.
+
+**Falls short** applies to embedded timestamps only. Other delivery mechanisms, local trust settings and browser exceptions can change a browser’s decision. Missing evidence can produce **Inconclusive**. A packaged Chrome list is shown only for context if live retrieval fails. An unavailable Apple list is never replaced by the Chrome list.
+
+### Save and reproduce proof evidence
+
+Open **Certificate → Evidence** after a verified lookup. The timeline shows when each log signed its tree snapshot. The entry may have been logged earlier. Expand a snapshot to inspect the leaf index, tree size and root hash. **Save evidence** downloads a JSON file with the log IDs, leaf inputs, signed tree heads and audit paths from successful positions in that lookup. Certificate lookups include the public leaf certificate and its fingerprint. The file can reveal domain names. Share only public data.
+
+Verify on another machine with a trusted CT Explorer binary containing the corresponding log keys. This command exits before starting the web server or indexer.
+
+```sh
+./ct-explorer -verify-evidence ct-evidence.json
+```
+
+A successful check prints the verified positions as JSON and exits with status zero. An invalid bundle or unknown log exits with a failure. The verifier checks each signed root, leaf hash and audit path. For certificate evidence it also reconstructs the precertificate and verifies each included embedded SCT. The bundle cannot supply trusted keys or endpoints. Compare the reported certificate fingerprint or leaf hash with an independent reference. Verification covers the included positions only. It does not establish the completeness of the bundle, the certificate’s trust, the identity of the exporter or consistency across checkpoints.
+
+Alternatively, **Locate → Certificate → Verify saved evidence** sends a public bundle up to 8 MiB to the running CT Explorer server for the same checks. This requires no contact with CT logs. Use the command above to keep a file on your own machine.
+
 ## Automatic indexing
 
 On ct-explorer.app, the server samples up to 32 recent entries from each usable log every hour. The app loads the newest snapshot on startup. Opening Search imports missing samples from the last 168 successful runs, normally seven days. Search checks for updates when reopened after 15 minutes. The timestamp shows the latest scheduled sample. Overlapping log entries count once. On sync, the browser removes automatically imported entries older than the oldest retained snapshot. Native startup samples expire on sync after seven days. Manual scans, browsed entries and older records without source information stay until cleared. Clear the local index to discard it and pause synchronization until reload.
