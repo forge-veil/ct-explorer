@@ -22,10 +22,12 @@ Open [localhost on port 8080](http://127.0.0.1:8080/). This skips startup indexi
 
 | Area | Where to start |
 | --- | --- |
-| Server, log reads and certificate proofs | Go files and matching `_test.go` files at the repository root |
-| Interface and illustrations | `web/index.html`, `web/ct.css` and `web/ct-*.js` |
+| CLI flags and server startup | `main.go` |
+| HTTP routes, log reads, indexing and certificate proofs | `internal/explorer/`, starting with `server.go` |
+| Outbound connections and public address checks | `internal/egress/` |
+| Interface and embedded assets | `web/`, with the public file list in `assets.go` |
 | Hosted routing, rate limits and snapshots | `cloudflare/` and `wrangler.jsonc` |
-| Browser and Worker tests | `tests/ct-*.cjs` |
+| Tests | Go tests live beside their packages. JavaScript suites live in `tests/browser/` and `tests/cloudflare/`. |
 | User documentation | [User guide](docs/guide.md) |
 
 ## Submit a pull request

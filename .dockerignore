@@ -4,8 +4,16 @@
 !go.sum
 !*.go
 *_test.go
+!internal/
+internal/*
+!internal/explorer/
+!internal/egress/
+internal/*/*
+!internal/*/*.go
+internal/*/*_test.go
 !web/
 web/*
+!web/assets.go
 !web/*.html
 !web/ct*.js
 !web/ct.css

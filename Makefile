@@ -8,17 +8,17 @@ run:
 
 test:
 	go test ./...
-	for suite in tests/ct-*.cjs; do node "$$suite" || exit 1; done
+	for suite in tests/*/ct-*.cjs; do node "$$suite" || exit 1; done
 
 check: test
 	go vet ./...
-	test -z "$$(gofmt -l *.go)"
+	test -z "$$(gofmt -l *.go internal web)"
 	go mod verify
 
 source:
 	mkdir -p dist
 	zip -q -X -FS dist/CT-Explorer-source.zip .gitignore .dockerignore Dockerfile wrangler.jsonc cloudflare/*.mjs .github/workflows/*.yml Makefile README.md CONTRIBUTING.md SECURITY.md docs/guide.md \
-		licenses/*.txt go.mod go.sum *.go scripts/*.sh tests/ct-*.cjs \
+		licenses/*.txt go.mod go.sum *.go internal/*/*.go web/*.go scripts/*.sh tests/*/ct-*.cjs \
 		web/*.html web/ct*.js web/ct.css web/ct-mark.svg
 	unzip -tq dist/CT-Explorer-source.zip
 

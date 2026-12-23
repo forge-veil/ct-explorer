@@ -3,7 +3,8 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY *.go ./
-COPY web/*.html web/ct*.js web/ct.css web/ct-mark.svg ./web/
+COPY internal/ ./internal/
+COPY web/*.go web/*.html web/ct*.js web/ct.css web/ct-mark.svg ./web/
 ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build \
     -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o /ct-explorer .
