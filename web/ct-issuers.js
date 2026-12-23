@@ -107,7 +107,77 @@ function issuerPaths(sites) {
 globalThis.issuerView = (() => {
   const list = $("issuerOutline"), info = $("issuerInfo"), filter = $("issuerFilter");
   const sites = new Map(), expanded = new Set(), collapsed = new Set(), limits = new Map();
-  let cachedTree;
+  const source = $("issuerSource"), through = $("issuerThrough"), period = $("issuerPeriod");
+  let cachedTree, archiveRequest, sampleDays, cachedDay, archiveStatus = "";
+  const isDateValue = value => /^\d{4}-\d\d-\d\d$/.test(value);
+  const selectedDays = () => (sampleDays || []).filter(day =>
+    day >= source.value && day <= (through.value || source.value));
+  function dateControls() {
+    const days = sampleDays || [];
+    const index = days.indexOf(source.value);
+    $("issuerOlder").disabled = !days.length || index === days.length - 1;
+    $("issuerNewer").disabled = index <= 0;
+    $("issuerThroughLabel").hidden = index < 0;
+    if (index < 0) return;
+    const end = through.value;
+    through.replaceChildren(new Option("Same day", ""));
+    for (let i = index - 1; i >= 0; i--) through.add(new Option(days[i], days[i]));
+    through.value = end > source.value && days.includes(end) ? end : "";
+    through.disabled = index === 0;
+  }
+  function setDays(days) {
+    sampleDays = days;
+    const value = source.value || (hosted ? "recent" : "local");
+    source.replaceChildren(new Option("Local index only", "local"));
+    if (hosted) source.add(new Option("Local + latest day", "recent"));
+    for (const day of days) source.add(new Option(day, day));
+    if (isDateValue(value) && !days.includes(value))
+      source.add(new Option(value + " (unavailable)", value));
+    source.value = value;
+    dateControls();
+  }
+  function reloadDates() {
+    flatLimit = 60;
+    browser.scrollTop = 0;
+    dateControls();
+    if (scope) return open([...scope.values()]);
+  }
+  source.onchange = () => {
+    through.value = "";
+    return reloadDates();
+  };
+  through.onchange = reloadDates;
+  function step(delta) {
+    const next = sampleDays?.[sampleDays.indexOf(source.value) + delta];
+    if (!next) return;
+    source.value = next;
+    return source.onchange();
+  }
+  $("issuerOlder").onclick = () => step(1);
+  $("issuerNewer").onclick = () => step(-1);
+
+  async function readArchive(url, signal) {
+    const response = await ctFetch(url, { signal, cache: "no-store" });
+    if (!response.ok) throw Error("Archive unavailable");
+    return response.json();
+  }
+  async function archiveRows(day, signal) {
+    if (cachedDay?.day === day) return cachedDay;
+    cachedDay = null;
+    let offset = 0, partial = false;
+    const rows = [];
+    do {
+      $("issuerStatus").textContent = "Reading " + day + " UTC · " + count(rows.length, "sample") + "…";
+      const page = await readArchive("/ct-api/issuers?day=" + day + "&offset=" + offset, signal);
+      if (signal.aborted) return;
+      for (const row of page.rows) rows.push(row);
+      partial ||= !!page.missing;
+      offset = page.next;
+    } while (offset != null);
+    const result = { day, rows, partial };
+    if (!partial) cachedDay = result;
+    return result;
+  }
   let scope, indexedPaths = [], groups = [], generation = 0, timer, selected, actions = [], total = 0, missing = 0, failed = false;
   let flat = false, sorted, flatLimit = 60, hierarchySelection, cancelWebsite;
   const browser = $("issuerBrowser");
@@ -251,6 +321,8 @@ globalThis.issuerView = (() => {
     if (!scope) return;
     cancelWebsite?.();
     generation++;
+    archiveRequest?.abort();
+    cachedDay = sampleDays = null;
     clearTimeout(timer);
     timer = scope = null;
     cachedTree = null;
@@ -260,7 +332,7 @@ globalThis.issuerView = (() => {
     list.innerHTML = info.innerHTML = "";
   }
   function changed(cleared) {
-    if (!scope) return;
+    if (!scope || (hosted && isDateValue(source.value) && !cleared)) return;
     if (cleared) return open([...scope.values()]);
     if (!timer) timer = setTimeout(() => {
       timer = null;
@@ -269,10 +341,28 @@ globalThis.issuerView = (() => {
   }
   async function open(visible, keep = false) {
     const token = ++generation;
+    clearTimeout(timer);
+    timer = null;
+    archiveRequest?.abort();
+    archiveRequest = new AbortController();
+    const { signal } = archiveRequest;
+    $("issuerDateLabel").textContent = hosted ? "Sample dates · UTC" : "Logged dates · UTC";
+    if (!hosted && !isDateValue(source.value)) source.value = "local";
+    const dated = isDateValue(source.value);
+    const local = !hosted || !dated;
+    const localDays = new Set();
+    const startDay = source.value, endDay = through.value || startDay;
+    const interval = startDay === endDay ? startDay : startDay + " to " + endDay;
+    let summary = dated ? (hosted ? "Server samples · " : "Local entries · ") + interval + " UTC"
+      : "Local index · All logged dates";
+    period.textContent = "Loading timeframe…";
     scope = new Map(visible.map(l => [l.raw.log_id, l]));
-    const byName = new Map(), paths = new Map();
-    let seen = 0, earliest = Infinity, latest = -Infinity;
+    const byName = new Map(), paths = new Map(), positions = new Set();
+    let earliest = Infinity, latest = -Infinity;
     if (!keep) {
+      total = missing = 0;
+      archiveStatus = "";
+      failed = false;
       list.innerHTML = info.innerHTML = "";
       cachedTree = null;
       indexedPaths = groups = [];
@@ -280,25 +370,72 @@ globalThis.issuerView = (() => {
       $("issuerRange").textContent = "";
       $("issuerStatus").textContent = "Reading indexed certificates…";
     }
-    let unavailable = false;
-    try {
-      if (scope.size) for await (const batch of ctIndex.batches()) {
-        if (token !== generation) return;
-        const rows = batch.filter(row => scope.has(row.log));
-        seen += rows.length;
-        for (const row of rows) {
-          const time = Date.parse(row.Timestamp);
-          if (time < earliest) earliest = time;
-          if (time > latest) latest = time;
+    function collect(batch) {
+      const rows = [];
+      for (const row of batch) {
+        if (!scope.has(row.log)) continue;
+        const time = Date.parse(row.Timestamp);
+        if (!hosted) {
+          const day = Number.isFinite(time) ? new Date(time).toISOString().slice(0, 10) : "";
+          if (day) localDays.add(day);
+          if (dated && (day < startDay || day > endDay)) continue;
         }
-        addIssuerRows(byName, rows, paths);
+        const key = row.log + ":" + row.Index;
+        if (positions.has(key)) continue;
+        positions.add(key);
+        rows.push(row);
+        if (time < earliest) earliest = time;
+        if (time > latest) latest = time;
       }
-    } catch {
-      unavailable = true;
+      addIssuerRows(byName, rows, paths);
+    }
+    let unavailable = false, status = "";
+    if (local && scope.size) {
+      try {
+        for await (const batch of ctIndex.batches()) {
+          if (token !== generation) return;
+          collect(batch);
+        }
+      } catch {
+        unavailable = true;
+      }
     }
     if (token !== generation) return;
+    if (!hosted) setDays([...localDays].sort().reverse());
+    else if (source.value !== "local") {
+      const loaded = [];
+      try {
+        if (!sampleDays) {
+          const days = await readArchive("/ct-api/index?days", signal);
+          if (token !== generation) return;
+          setDays(days);
+        }
+        const days = dated ? selectedDays() : sampleDays.slice(0, 1);
+        if (!days.length) summary = local ? "Local index · No server samples" : "No samples for this timeframe";
+        else if (local) summary = "All local dates + " + days[0] + " UTC samples";
+        else if (days.length > 1) summary += " · " + count(days.length, "sample day");
+        if (scope.size) for (const day of days) {
+          period.textContent = summary + " · Loading " + (loaded.length + 1) + " of " + days.length;
+          const samples = await archiveRows(day, signal);
+          if (token !== generation) return;
+          collect(samples.rows);
+          if (samples.partial) status = "Partial read";
+          loaded.push(day);
+        }
+      } catch {
+        status = "History unavailable";
+        summary = local ? "Local index only · History unavailable" :
+          loaded.length ? "Incomplete range · " + (loaded.length > 1 ? loaded.at(-1) + " to " : "") +
+            loaded[0] + " UTC · " + count(loaded.length, "sample day") : "No historical data loaded";
+      }
+    }
+    if (token !== generation) return;
+    if (unavailable) summary = hosted && source.value === "recent" && sampleDays?.length && !status
+      ? "Server samples only · " + sampleDays[0] + " UTC" : "Local index unavailable";
+    period.textContent = summary + (status === "Partial read" ? " · Some samples unavailable" : "");
+    archiveStatus = status;
     failed = unavailable;
-    total = seen;
+    total = positions.size;
     const range = $("issuerRange");
     if (Number.isFinite(earliest)) {
       const format = new Intl.DateTimeFormat("en-GB", {
@@ -308,7 +445,7 @@ globalThis.issuerView = (() => {
       range.textContent = "Logged " + format.formatRange(earliest, latest) + " UTC";
       range.title = "Earliest and latest log timestamps in the filtered index. Coverage may have gaps.";
     } else {
-      range.textContent = seen ? "Log times unavailable" : "";
+      range.textContent = total ? "Log times unavailable" : "No entries in the selected logs";
       range.title = "";
     }
     sorted = null;
@@ -475,8 +612,8 @@ globalThis.issuerView = (() => {
     browser.scrollTop = position;
     info.innerHTML = active ? active.detail() : heading("No selection", term ? "Try a different issuer or DNS name." : "Enter a hostname to show its chain, or browse a log for indexed entries.");
     info.scrollTop = 0;
-    $("issuerStatus").textContent = (failed ? "Index unavailable · " : "") +
-      count(groups.length, "issuer name") + " · " + total.toLocaleString("en-US") + " indexed entries · Partial coverage" +
+    $("issuerStatus").textContent = (archiveStatus ? archiveStatus + " · " : "") + (failed ? "Index unavailable · " : "") +
+      count(groups.length, "issuer name") + " · " + total.toLocaleString("en-US") + (total === 1 ? " indexed entry" : " indexed entries") + " · Partial coverage" +
       (missing ? " · " + missing.toLocaleString("en-US") + " without issuer" : "");
   }
   $("issuerPanel").onclick = event => {

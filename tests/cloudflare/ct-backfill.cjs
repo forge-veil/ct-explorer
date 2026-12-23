@@ -47,6 +47,8 @@ async function test() {
         Issuer: "CN=Let's Encrypt",
         Names: ["abc.test", "unrelated.test"],
         Timestamp: new Date(Start + Index * 600000).toISOString(),
+        IssuerPath: [{ Name: "Archived CA", Fingerprint: "issuer" }],
+        IssuanceHash: "issuance-" + Index,
         DER: "raw",
         Leaf: "raw",
       })),
@@ -92,6 +94,18 @@ async function test() {
       await route(new Request("https://ct-explorer.app/ct-api/index?days"), env)
     ).json();
   assert.deepEqual(await days(), [query.day]);
+  const issuers = (day, offset = 0) => route(new Request(
+    "https://ct-explorer.app/ct-api/issuers?day=" + day + "&offset=" + offset,
+  ), env);
+  assert.equal((await issuers("../secret")).status, 400);
+  assert.equal((await issuers("2026-02-30")).status, 400);
+  assert.equal((await issuers(query.day, -1)).status, 400);
+  const archived = await (await issuers(query.day)).json();
+  assert.equal(archived.rows.length, 135);
+  assert.equal(archived.next, null);
+  assert.ok(archived.rows.some(row => row.log === "a" && row.IssuanceHash === "issuance-0"
+    && row.IssuerPath[0].Name === "Archived CA"));
+  assert.ok(!JSON.stringify(archived).includes("raw"));
   const first = await (await search()).json();
   assert.equal(first.total, 45);
   assert.equal(first.results.length, 40);
@@ -154,6 +168,20 @@ async function test() {
       .total,
     1,
   );
+  const ids = Array.from({length: 5}, (_, i) => String(+live + i));
+  for (const id of ids.slice(1))
+    await bucket.put("ct-index/v1/" + id + ".json", JSON.stringify({
+      pages: [{ id: "a", rows: [{ Index: +id, DER: "raw", Leaf: "raw" }] }],
+    }));
+  await bucket.put("ct-index/v1/catalog.json", JSON.stringify({ snapshots: ids }));
+  const page = await (await issuers(liveDay)).json();
+  assert.equal(page.rows.length, 4);
+  assert.equal(page.next, 4);
+  assert.ok(page.rows.some(row => row.Names?.[0] === "live.test"));
+  assert.ok(!JSON.stringify(page).includes("raw"));
+  const last = await (await issuers(liveDay, page.next)).json();
+  assert.equal(last.rows.length, 1);
+  assert.equal(last.next, null);
   // Resume at the last remaining window and handle a transient failure.
   state.queue = [{ ...state.queue[0], next: state.start }];
   await advance(

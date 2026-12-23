@@ -18,10 +18,7 @@ export async function searchDay(bucket, request) {
   }
   const { day, terms, mode, scope, cursor } = q || {};
   if (
-    typeof day !== "string" ||
-    !/^\d{4}-\d\d-\d\d$/.test(day) ||
-    !Number.isFinite(Date.parse(day)) ||
-    new Date(day).toISOString().slice(0, 10) !== day ||
+    !validDay(day) ||
     !Array.isArray(terms) ||
     !terms.length ||
     terms.length > 12 ||
@@ -37,26 +34,10 @@ export async function searchDay(bucket, request) {
   )
     return invalid();
 
-  const start = Date.parse(day);
-  const prefix = history + day + "/";
-  const [list, catalog] = await Promise.all([
-    bucket.list({ prefix }),
-    bucket.get(live + "catalog.json"),
-  ]);
-  const ids = catalog ? (await catalog.json()).snapshots : [];
-  const keys = ids
-    .filter((id) => +id >= start && +id < start + 86400000)
-    .map((id) => live + id + ".json");
-  for (const { key } of list.objects)
-    if (key.endsWith(".json.gz")) keys.push(key);
-  if (list.truncated || keys.length > 512)
-    return new Response("Day too large", { status: 503 });
-
   const seen = new Map(),
     filters = new Map();
   let scanned = 0,
     total = 0,
-    missing = 0,
     results = [];
   const trim = () => {
     results.sort((a, b) =>
@@ -113,6 +94,55 @@ export async function searchDay(bucket, request) {
       if (results.length >= pageSize * 2) trim();
     }
   }
+  const result = await readDay(bucket, day, scan);
+  if (result instanceof Response) return result;
+  const { missing } = result;
+  trim();
+  return Response.json(
+    { scanned, total, missing, results },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
+function validDay(day) {
+  return !(
+    typeof day !== "string" ||
+    !/^\d{4}-\d\d-\d\d$/.test(day) ||
+    !Number.isFinite(Date.parse(day)) ||
+    new Date(day).toISOString().slice(0, 10) !== day
+  );
+}
+
+// Both views read the same hourly snapshots and compressed backfill batches.
+// Keep object selection on the server, even when paging through a day.
+async function readDay(bucket, day, scan, offset = null) {
+  const start = Date.parse(day);
+  const prefix = history + day + "/";
+  const [list, catalog] = await Promise.all([
+    bucket.list({ prefix }),
+    bucket.get(live + "catalog.json"),
+  ]);
+  const ids = catalog ? (await catalog.json()).snapshots : [];
+  const keys = ids
+    .filter((id) => +id >= start && +id < start + 86400000)
+    .map((id) => live + id + ".json");
+  for (const { key } of list.objects)
+    if (key.endsWith(".json.gz")) keys.push(key);
+  if (list.truncated || keys.length > 512)
+    return new Response("Day too large", { status: 503 });
+
+  let missing = 0, more = null;
+  if (offset !== null) {
+    // Live objects contain many logs. Bound each response by input batches.
+    keys.sort();
+    let end = offset, budget = 12;
+    while (end < keys.length && budget > 0) {
+      budget -= keys[end++].startsWith(live) ? 3 : 1;
+    }
+    if (end < keys.length) more = end;
+    keys.splice(end);
+    keys.splice(0, offset);
+  }
   let next = 0;
   async function reader() {
     while (next < keys.length) {
@@ -133,9 +163,21 @@ export async function searchDay(bucket, request) {
     }
   }
   await Promise.all([reader(), reader(), reader()]);
-  trim();
-  return Response.json(
-    { scanned, total, missing, results },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return { missing, next: more };
+}
+
+export async function issuerDay(bucket, url) {
+  const day = url.searchParams.get("day");
+  const offset = Number(url.searchParams.get("offset"));
+  if (!validDay(day) || !Number.isInteger(offset) || offset < 0 || offset > 512)
+    return new Response("Invalid issuer page", { status: 400 });
+  const rows = [];
+  const result = await readDay(bucket, day, (log, entries) => {
+    for (const { Index, Kind, Timestamp, Issuer, IssuerPath, IssuanceHash,
+      Fingerprint, Names, Subject, From, Until, Serial, PublicKeyAlgorithm, Curve } of entries)
+      rows.push({ log, Index, Kind, Timestamp, Issuer, IssuerPath, IssuanceHash,
+        Fingerprint, Names, Subject, From, Until, Serial, PublicKeyAlgorithm, Curve });
+  }, offset);
+  if (result instanceof Response) return result;
+  return Response.json({ rows, ...result }, { headers: { "Cache-Control": "no-store" } });
 }

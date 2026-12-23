@@ -62,6 +62,7 @@ const document = {
       querySelector() {
         return null;
       },
+      replaceChildren(...items) { this.children = items; },
       add() {},
       querySelectorAll() {
         return [];
@@ -916,6 +917,16 @@ async function run() {
   assert.match($("issuerInfo").innerHTML, /RSA · 4096 bits/);
   assert.match($("issuerInfo").innerHTML, /Submitted chain/);
   assert.match($("issuerRange").textContent, /2 May 2026.*23:00:01.*3 May 2026.*04:00:04 UTC/);
+  assert.match($("issuerPeriod").textContent, /Local index · All logged dates/);
+  $("issuerSource").value = "2026-05-02";
+  await $("issuerSource").onchange();
+  assert.match($("issuerStatus").textContent, /1 indexed entry/);
+  assert.doesNotMatch($("issuerRange").textContent, /3 May/);
+  $("issuerThrough").value = "2026-05-03";
+  await $("issuerThrough").onchange();
+  assert.match($("issuerStatus").textContent, /2 indexed entries/);
+  $("issuerSource").value = "local";
+  await $("issuerSource").onchange();
   $("issuerCollapse").click();
   assert.equal($("issuerCollapse").disabled, true);
   assert.doesNotMatch($("issuerOutline").innerHTML, /Intermediate/);

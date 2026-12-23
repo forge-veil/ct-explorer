@@ -5469,7 +5469,7 @@ html:has(#ctTour[open]) {
 /* The issuer outline keeps the selected path visible beside its evidence. */
 #issuerPanel:not([hidden]) {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   flex: 1;
   min-height: 0;
   border-block: 1px solid var(--line);
@@ -5514,6 +5514,23 @@ html:has(#ctTour[open]) {
 }
 #issuerExpansion button:disabled { color: var(--sub); opacity: .65; }
 #issuerExpansion button:enabled:hover { background: var(--segment); }
+.issuerTime, .issuerDates, #issuerThroughLabel:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.issuerTime {
+  justify-content: space-between;
+  padding: 9px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--secondary);
+}
+#issuerDateLabel { font-weight: 600; margin-right: 4px; }
+.issuerDates button { background: transparent; color: var(--blue); padding: 5px; }
+.issuerDates select { padding: 5px 8px; }
+.issuerSummary { display: grid; gap: 2px; line-height: 1.4; }
+.issuerSummary strong { font-weight: 600; }
 #issuerFilter {
   margin-left: auto;
   width: min(45%, 290px);
@@ -5677,7 +5694,7 @@ html:has(#ctTour[open]) {
 }
 .issuerLink small { display: block; }
 #issuerOutline .issuerLink { padding-inline: 10px; border: none; border-radius: 7px; }
-#issuerRange { color: var(--ink); font-weight: 500; }
+#issuerRange { color: var(--sub); }
 .issuerFooter {
   display: flex;
   flex-wrap: wrap;

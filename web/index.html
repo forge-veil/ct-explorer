@@ -518,7 +518,7 @@
             </details>
             <details name="helpTopic">
               <summary>Explore issuers</summary>
-              <p>Choose Issuers to browse submitted roots and intermediates. Expand an issuing CA to see indexed certificates. Entries without chain data appear under issuer names. Select a certificate to open its log entries. A shared issuer name alone cannot identify a signing key.</p>
+              <p>Choose Issuers to browse submitted roots and intermediates. Select a UTC date, then choose Through for an inclusive range. Older and Newer move between available days. The timeframe applies to indexed entries only. Expand an issuing CA to see indexed certificates. Entries without chain data appear under issuer names. Select a certificate to open its log entries. A shared issuer name alone cannot identify a signing key.</p>
               <p>Enter a hostname in Issuers and choose Show chain. Select a certificate to remove a website from this tab. Log filters apply only to indexed entries.</p>
             </details>
             <details name="helpTopic">
@@ -567,6 +567,24 @@
             </div>
             <input id="issuerFilter" type="search" placeholder="Filter this list" aria-label="Filter issuers or DNS names" />
           </div>
+          <div class="issuerTime" role="group" aria-label="Indexed entry timeframe">
+            <div class="issuerDates">
+              <label for="issuerSource" id="issuerDateLabel">Timeframe · UTC</label>
+              <button id="issuerOlder" disabled aria-label="Previous available day">‹ Older</button>
+              <select id="issuerSource">
+                <option value="recent">Local + latest day</option>
+                <option value="local">Local index only</option>
+              </select>
+              <label id="issuerThroughLabel" hidden>Through
+                <select id="issuerThrough" aria-label="Last day in UTC, inclusive"></select>
+              </label>
+              <button id="issuerNewer" disabled aria-label="Next available day">Newer ›</button>
+            </div>
+            <div class="issuerSummary" aria-live="polite">
+              <strong id="issuerPeriod"></strong>
+              <span id="issuerRange"></span>
+            </div>
+          </div>
           <div class="issuerSplit">
             <div id="issuerBrowser">
               <form id="issuerWebsiteForm" aria-labelledby="issuerWebsiteTitle">
@@ -588,7 +606,6 @@
           </div>
           <div class="issuerFooter">
             <span id="issuerStatus" role="status"></span>
-            <span id="issuerRange"></span>
           </div>
         </section>
         <section id="analyticsPanel" aria-label="Analytics" hidden></section>

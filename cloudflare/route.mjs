@@ -1,4 +1,4 @@
-import { searchDay } from "./search.mjs";
+import { issuerDay, searchDay } from "./search.mjs";
 import { instanceName, readIndex } from "./snapshots.mjs";
 const site = "https://ct-explorer.app";
 const uploads = new Map([
@@ -25,6 +25,7 @@ const activities = new Map([
   ["website", "check_website"],
   ["website-config", "load_website_settings"],
   ["index", "load_index"],
+  ["issuers", "browse_issuer_history"],
   ["history", "search_history"],
   ["decode", "decode_import"],
   ["evidence", "verify_evidence"],
@@ -167,6 +168,8 @@ async function handle(request, env, report) {
       copy.headers.set("X-CT-Turnstile", "Passed," + durationMs);
       return copy;
     }
+    if (url.pathname === "/ct-api/issuers")
+      return env.CT_INDEX ? await issuerDay(env.CT_INDEX, url) : reject(503, "No archive");
     if (url.pathname === "/ct-api/history")
       return env.CT_INDEX ? await searchDay(env.CT_INDEX, request) : reject(503, "No archive");
     if (url.pathname === "/ct-api/index" && env.CT_INDEX)
