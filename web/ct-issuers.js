@@ -107,54 +107,151 @@ function issuerPaths(sites) {
 globalThis.issuerView = (() => {
   const list = $("issuerOutline"), info = $("issuerInfo"), filter = $("issuerFilter");
   const sites = new Map(), expanded = new Set(), collapsed = new Set(), limits = new Map();
-  const source = $("issuerSource"), through = $("issuerThrough"), period = $("issuerPeriod");
+  const source = $("issuerSource"), calendar = $("issuerCalendar"), period = $("issuerPeriod");
   let cachedTree, archiveRequest, sampleDays, cachedDay, archiveStatus = "";
+  let start = hosted ? "recent" : "local", end = "";
   const isDateValue = value => /^\d{4}-\d\d-\d\d$/.test(value);
-  const selectedDays = () => (sampleDays || []).filter(day =>
-    day >= source.value && day <= (through.value || source.value));
+  const selectedDays = (from, to) => (sampleDays || []).filter(day =>
+    day >= from && day <= (to || from));
+  const dateFormat = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+  });
+  function selectionLabel(from, to) {
+    if (from === "local") return "Local index only";
+    if (from === "recent") return "Local + latest day";
+    return to ? dateFormat.formatRange(Date.parse(from), Date.parse(to)) : dateFormat.format(Date.parse(from));
+  }
   function dateControls() {
     const days = sampleDays || [];
-    const index = days.indexOf(source.value);
+    const index = days.indexOf(start);
     $("issuerOlder").disabled = !days.length || index === days.length - 1;
     $("issuerNewer").disabled = index <= 0;
-    $("issuerThroughLabel").hidden = index < 0;
-    if (index < 0) return;
-    const end = through.value;
-    through.replaceChildren(new Option("Same day", ""));
-    for (let i = index - 1; i >= 0; i--) through.add(new Option(days[i], days[i]));
-    through.value = end > source.value && days.includes(end) ? end : "";
-    through.disabled = index === 0;
+    $("issuerSelection").textContent = selectionLabel(start, end);
+    $("issuerRecent").hidden = !hosted;
   }
   function setDays(days) {
     sampleDays = days;
-    const value = source.value || (hosted ? "recent" : "local");
-    source.replaceChildren(new Option("Local index only", "local"));
-    if (hosted) source.add(new Option("Local + latest day", "recent"));
-    for (const day of days) source.add(new Option(day, day));
-    if (isDateValue(value) && !days.includes(value))
-      source.add(new Option(value + " (unavailable)", value));
-    source.value = value;
     dateControls();
+    if (calendar.matches?.(":popover-open")) renderMonth();
   }
-  function reloadDates() {
+  function commitDates(from, to = "") {
+    start = from;
+    end = to;
     flatLimit = 60;
     browser.scrollTop = 0;
     dateControls();
     if (scope) return open([...scope.values()]);
   }
-  source.onchange = () => {
-    through.value = "";
-    return reloadDates();
-  };
-  through.onchange = reloadDates;
   function step(delta) {
-    const next = sampleDays?.[sampleDays.indexOf(source.value) + delta];
-    if (!next) return;
-    source.value = next;
-    return source.onchange();
+    const next = sampleDays?.[sampleDays.indexOf(start) + delta];
+    if (next) return commitDates(next);
   }
   $("issuerOlder").onclick = () => step(1);
   $("issuerNewer").onclick = () => step(-1);
+
+  // Keep edits separate from the active view until Apply. Only dates in the
+  // catalog are selectable, including when a range spans a gap.
+  let draftStart, draftEnd, month, anchor;
+  const months = () => [...new Set((sampleDays || []).map(day => day.slice(0, 7)))];
+  function renderMonth(focusedDay) {
+    const available = months();
+    if (!available.includes(month)) month = available[0];
+    $("issuerMonthPanel").hidden = !month;
+    $("issuerLocal").setAttribute("aria-pressed", String(draftStart === "local"));
+    $("issuerRecent").setAttribute("aria-pressed", String(draftStart === "recent"));
+    const dated = isDateValue(draftStart);
+    const n = dated ? selectedDays(draftStart, draftEnd).length : 0;
+    $("issuerApply").disabled = dated && !n;
+    $("issuerPreview").textContent = !month ? "No dated entries available." :
+      !dated ? "Select one UTC day or both ends of a range." :
+      !n ? "These dates are unavailable. Choose another day." :
+      selectionLabel(draftStart, draftEnd) + " UTC · " +
+        (anchor ? "Choose an end date or apply." : count(n, "available day"));
+    if (!month) return;
+    const i = available.indexOf(month);
+    $("issuerPrevMonth").disabled = i === available.length - 1;
+    $("issuerNextMonth").disabled = i === 0;
+    const first = new Date(month + "-01T00:00:00Z");
+    $("issuerMonth").textContent = first.toLocaleDateString("en-GB", {
+      timeZone: "UTC", month: "long", year: "numeric",
+    });
+    const cells = Array((first.getUTCDay() + 6) % 7).fill("<span></span>");
+    const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    const days = new Set(sampleDays);
+    const tabDay = [focusedDay || "", draftEnd, draftStart, ...sampleDays].find(day => day.startsWith(month) && days.has(day));
+    for (let d = 1; d <= last; d++) {
+      const day = month + "-" + String(d).padStart(2, "0");
+      const edge = day === draftStart || day === draftEnd;
+      const inside = day > draftStart && day < draftEnd;
+      const style = edge ? "endpoint" : inside && days.has(day) ? "within" : "";
+      cells.push(`<button data-day="${day}" tabindex="${day === tabDay ? 0 : -1}" class="${style}" aria-label="${dateFormat.format(Date.parse(day))}" aria-pressed="${!!style}" ${days.has(day) ? "" : "disabled"}>${d}</button>`);
+    }
+    $("issuerDays").innerHTML = cells.join("");
+  }
+  calendar.onbeforetoggle = event => {
+    if (event.newState !== "open") return;
+    draftStart = start;
+    draftEnd = end;
+    anchor = null;
+    month = start.slice(0, 7);
+    renderMonth();
+  };
+  function placeCalendar() {
+    if (!calendar.matches(":popover-open")) return;
+    const rect = source.getBoundingClientRect();
+    calendar.style.left = Math.max(8, Math.min(rect.left, innerWidth - calendar.offsetWidth - 8)) + "px";
+    calendar.style.top = Math.max(8, Math.min(rect.bottom + 6, innerHeight - calendar.offsetHeight - 8)) + "px";
+  }
+  calendar.ontoggle = placeCalendar;
+  globalThis.addEventListener?.("resize", placeCalendar);
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(placeCalendar).observe(calendar);
+  function moveMonth(delta) {
+    const list = months();
+    month = list[list.indexOf(month) + delta];
+    renderMonth();
+  }
+  $("issuerPrevMonth").onclick = () => moveMonth(1);
+  $("issuerNextMonth").onclick = () => moveMonth(-1);
+  $("issuerDays").onkeydown = event => {
+    const delta = { ArrowLeft: 1, ArrowRight: -1, ArrowUp: 7, ArrowDown: -7 }[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    const current = event.target.dataset.day;
+    const target = Date.parse(current) - delta * 86400000;
+    const next = delta > 0 ? sampleDays.find(day => Date.parse(day) <= target)
+      : sampleDays.findLast(day => Date.parse(day) >= target);
+    if (!next) return;
+    month = next.slice(0, 7);
+    renderMonth(next);
+    $("issuerDays").querySelector(`[data-day="${next}"]`)?.focus();
+  };
+  $("issuerDays").onclick = event => {
+    const day = event.target.dataset.day;
+    if (!day || !sampleDays?.includes(day)) return;
+    if (anchor) {
+      [draftStart, draftEnd] = [anchor, day].sort();
+      if (draftStart === draftEnd) draftEnd = "";
+      anchor = null;
+    } else {
+      anchor = draftStart = day;
+      draftEnd = "";
+    }
+    renderMonth(day);
+    $("issuerDays").querySelector(`[data-day="${day}"]`)?.focus();
+  };
+  for (const [id, value] of [["issuerLocal", "local"], ["issuerRecent", "recent"]]) {
+    $(id).onclick = () => {
+      draftStart = value;
+      draftEnd = "";
+      anchor = null;
+      renderMonth();
+    };
+  }
+  $("issuerApply").onclick = () => {
+    calendar.hidePopover();
+    source.focus();
+    return commitDates(draftStart, draftEnd);
+  };
 
   async function readArchive(url, signal) {
     const response = await ctFetch(url, { signal, cache: "no-store" });
@@ -322,6 +419,7 @@ globalThis.issuerView = (() => {
     cancelWebsite?.();
     generation++;
     archiveRequest?.abort();
+    calendar.hidePopover();
     cachedDay = sampleDays = null;
     clearTimeout(timer);
     timer = scope = null;
@@ -332,7 +430,7 @@ globalThis.issuerView = (() => {
     list.innerHTML = info.innerHTML = "";
   }
   function changed(cleared) {
-    if (!scope || (hosted && isDateValue(source.value) && !cleared)) return;
+    if (!scope || (hosted && isDateValue(start) && !cleared)) return;
     if (cleared) return open([...scope.values()]);
     if (!timer) timer = setTimeout(() => {
       timer = null;
@@ -347,11 +445,11 @@ globalThis.issuerView = (() => {
     archiveRequest = new AbortController();
     const { signal } = archiveRequest;
     $("issuerDateLabel").textContent = hosted ? "Sample dates · UTC" : "Logged dates · UTC";
-    if (!hosted && !isDateValue(source.value)) source.value = "local";
-    const dated = isDateValue(source.value);
+    dateControls();
+    const dated = isDateValue(start);
     const local = !hosted || !dated;
     const localDays = new Set();
-    const startDay = source.value, endDay = through.value || startDay;
+    const startDay = start, endDay = end || startDay;
     const interval = startDay === endDay ? startDay : startDay + " to " + endDay;
     let summary = dated ? (hosted ? "Server samples · " : "Local entries · ") + interval + " UTC"
       : "Local index · All logged dates";
@@ -402,7 +500,7 @@ globalThis.issuerView = (() => {
     }
     if (token !== generation) return;
     if (!hosted) setDays([...localDays].sort().reverse());
-    else if (source.value !== "local") {
+    else {
       const loaded = [];
       try {
         if (!sampleDays) {
@@ -410,8 +508,9 @@ globalThis.issuerView = (() => {
           if (token !== generation) return;
           setDays(days);
         }
-        const days = dated ? selectedDays() : sampleDays.slice(0, 1);
-        if (!days.length) summary = local ? "Local index · No server samples" : "No samples for this timeframe";
+        const days = dated ? selectedDays(start, end) : start === "local" ? [] : sampleDays.slice(0, 1);
+        if (start === "local") summary = "Local index · All logged dates";
+        else if (!days.length) summary = local ? "Local index · No server samples" : "No samples for this timeframe";
         else if (local) summary = "All local dates + " + days[0] + " UTC samples";
         else if (days.length > 1) summary += " · " + count(days.length, "sample day");
         if (scope.size) for (const day of days) {
@@ -430,7 +529,7 @@ globalThis.issuerView = (() => {
       }
     }
     if (token !== generation) return;
-    if (unavailable) summary = hosted && source.value === "recent" && sampleDays?.length && !status
+    if (unavailable) summary = hosted && start === "recent" && sampleDays?.length && !status
       ? "Server samples only · " + sampleDays[0] + " UTC" : "Local index unavailable";
     period.textContent = summary + (status === "Partial read" ? " · Some samples unavailable" : "");
     archiveStatus = status;

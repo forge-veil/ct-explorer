@@ -5527,26 +5527,94 @@ html:has(#ctTour[open]) {
   font-size: var(--secondary);
 }
 #issuerDateLabel { font-weight: 600; margin-right: 4px; }
-.issuerDates { line-height: 1.25; }
-.issuerDates button, .issuerDates label {
-  display: inline-flex;
+.issuerStepper, .issuerStepper button, .issuerMonthNav, .issuerMonthNav button,
+.issuerPresets, .issuerCalendarActions {
+  display: flex;
   align-items: center;
-  min-height: 28px;
+  justify-content: center;
 }
-.issuerDates label[hidden] { display: none; }
-#issuerThroughLabel { gap: 8px; }
-.issuerDates button {
-  gap: 2px;
-  padding: 0 4px;
-  color: var(--blue);
+.issuerStepper {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px var(--shadow);
+}
+.issuerStepper button, .issuerMonthNav button {
   background: transparent;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--blue);
 }
-.issuerDates .findSelect { width: 12.5em; }
-.issuerDates .findSelect svg { transform: rotate(90deg); }
-.issuerDates select:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: -2px;
+#issuerSource {
+  gap: 8px;
+  padding-inline: 14px;
+  border-inline: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--ink);
+  font-weight: 550;
+  min-width: 162px;
 }
+#issuerSource svg { color: var(--blue); }
+#issuerCalendar {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(336px, 100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: 0 12px 42px #0003, 0 2px 8px var(--shadow);
+  font-size: var(--body);
+  font-variant-numeric: tabular-nums;
+}
+.issuerPresets { gap: 6px; }
+.issuerPresets button {
+  flex: 1;
+  font-size: var(--secondary);
+  padding: 7px 4px;
+}
+.issuerPresets button[aria-pressed="true"] {
+  color: var(--selection-ink);
+  background: var(--selection);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.issuerMonthNav { justify-content: space-between; margin: 10px 0 4px; }
+#issuerMonth { font-size: var(--section); }
+.issuerWeek, #issuerDays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+}
+.issuerWeek { color: var(--sub); padding: 5px 0; font-size: var(--caption); }
+#issuerDays { row-gap: 2px; }
+#issuerDays button {
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  font-weight: 550;
+}
+#issuerDays button:disabled { color: var(--sub); opacity: .48; font-weight: 400; }
+#issuerDays .within { background: var(--selection); color: var(--selection-ink); border-radius: 0; }
+#issuerDays button:enabled:hover { background: var(--track); }
+#issuerDays button.endpoint, #issuerApply {
+  background: var(--selection-ink);
+  color: var(--paper);
+}
+#issuerCalendar button:focus-visible { outline-offset: 1px; }
+#issuerPreview {
+  font-size: var(--secondary);
+  color: var(--sub);
+  margin-top: 10px;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.issuerCalendarActions { justify-content: flex-end; gap: 8px; }
+.issuerCalendarActions button { min-width: 72px; }
 .issuerSummary { display: grid; gap: 2px; line-height: 1.4; }
 .issuerSummary strong { font-weight: 600; }
 #issuerFilter {

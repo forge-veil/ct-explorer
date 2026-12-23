@@ -518,7 +518,7 @@
             </details>
             <details name="helpTopic">
               <summary>Explore issuers</summary>
-              <p>Choose Issuers to browse submitted roots and intermediates. Select a UTC date, then choose Through for an inclusive range. Older and Newer move between available days. The timeframe applies to indexed entries only. Expand an issuing CA to see indexed certificates. Entries without chain data appear under issuer names. Select a certificate to open its log entries. A shared issuer name alone cannot identify a signing key.</p>
+              <p>Choose Issuers to browse submitted roots and intermediates. Open the calendar and select one UTC date or both ends of a range, then choose Apply. The arrows step between available days. The timeframe applies to indexed entries only. Expand an issuing CA to see indexed certificates. Entries without chain data appear under issuer names. Select a certificate to open its log entries. A shared issuer name alone cannot identify a signing key.</p>
               <p>Enter a hostname in Issuers and choose Show chain. Select a certificate to remove a website from this tab. Log filters apply only to indexed entries.</p>
             </details>
             <details name="helpTopic">
@@ -569,26 +569,41 @@
           </div>
           <div class="issuerTime" role="group" aria-label="Indexed entry timeframe">
             <div class="issuerDates">
-              <label for="issuerSource" id="issuerDateLabel">Timeframe · UTC</label>
-              <button id="issuerOlder" disabled aria-label="Previous available day">
-                <svg class="glyph" aria-hidden="true" width="14" height="14"><use href="#glyph-prev"/></svg>Older
-              </button>
-              <span class="findSelect">
-                <select id="issuerSource">
-                  <option value="recent">Local + latest day</option>
-                  <option value="local">Local index only</option>
-                </select>
-                <svg class="glyph" aria-hidden="true" width="14" height="14"><use href="#glyph-next"/></svg>
-              </span>
-              <label id="issuerThroughLabel" hidden>Through
-                <span class="findSelect">
-                  <select id="issuerThrough" aria-label="Last day in UTC, inclusive"></select>
-                  <svg class="glyph" aria-hidden="true" width="14" height="14"><use href="#glyph-next"/></svg>
-                </span>
-              </label>
-              <button id="issuerNewer" disabled aria-label="Next available day">
-                Newer<svg class="glyph" aria-hidden="true" width="14" height="14"><use href="#glyph-next"/></svg>
-              </button>
+              <span id="issuerDateLabel">Timeframe · UTC</span>
+              <div class="issuerStepper">
+                <button id="issuerOlder" disabled aria-label="Previous available day" title="Previous available day">
+                  <svg class="glyph" aria-hidden="true" width="16" height="16"><use href="#glyph-prev"/></svg>
+                </button>
+                <button id="issuerSource" popovertarget="issuerCalendar" aria-haspopup="dialog">
+                  <svg class="glyph" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24">
+                    <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M7 14h3m4 0h3M7 17h3"/>
+                  </svg>
+                  <span id="issuerSelection">Choose dates</span>
+                </button>
+                <button id="issuerNewer" disabled aria-label="Next available day" title="Next available day">
+                  <svg class="glyph" aria-hidden="true" width="16" height="16"><use href="#glyph-next"/></svg>
+                </button>
+              </div>
+              <div popover id="issuerCalendar" role="dialog" aria-label="Choose issuer dates in UTC">
+                <div class="issuerPresets">
+                  <button id="issuerLocal">Local index only</button>
+                  <button id="issuerRecent">Local + latest day</button>
+                </div>
+                <div id="issuerMonthPanel">
+                  <div class="issuerMonthNav">
+                    <button id="issuerPrevMonth" aria-label="Previous month with data"><svg class="glyph" aria-hidden="true" width="16" height="16"><use href="#glyph-prev"/></svg></button>
+                    <strong id="issuerMonth" aria-live="polite"></strong>
+                    <button id="issuerNextMonth" aria-label="Next month with data"><svg class="glyph" aria-hidden="true" width="16" height="16"><use href="#glyph-next"/></svg></button>
+                  </div>
+                  <div class="issuerWeek" aria-hidden="true"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+                  <div id="issuerDays"></div>
+                </div>
+                <div id="issuerPreview" role="status"></div>
+                <div class="issuerCalendarActions">
+                  <button popovertarget="issuerCalendar" popovertargetaction="hide">Cancel</button>
+                  <button id="issuerApply">Apply</button>
+                </div>
+              </div>
             </div>
             <div class="issuerSummary" aria-live="polite">
               <strong id="issuerPeriod"></strong>
