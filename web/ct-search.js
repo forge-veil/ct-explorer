@@ -620,20 +620,50 @@ globalThis.ctIndex = certificateIndex();
   }
   const dateInput = $("archiveDate");
   const dated = () => hosted && !!dateInput.value;
+  const archiveButton = $("scanArchive");
+  let sampleDays = [], request, cursors = [], catalogRequest;
+  function archiveActions() {
+    archiveButton.hidden = !hosted || !sampleDays.length;
+    archiveButton.textContent = dated() ? "Search on server" : "Search all dates on server";
+    archiveButton.disabled = !!request || !searchTerms(input.value).length || kind.value === "logs";
+  }
   async function loadSampleDays() {
+    const controller = catalogRequest = new AbortController();
+    sampleDays = [];
+    dateInput.replaceChildren(new Option("Local index", ""));
+    $("archiveHint").textContent = "Loading sample dates…";
     try {
-      const response = await ctFetch("/ct-api/index?days", {cache:"no-store"});
+      const response = await ctFetch("/ct-api/index?days", {
+        cache: "no-store", signal: controller.signal,
+      });
       if (!response.ok) throw Error();
       const days = await response.json();
-      if (!Array.isArray(days) || dated()) return;
-      dateInput.replaceChildren(new Option("Local index", ""));
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(days)) throw Error();
+      sampleDays = days;
+      if (days.length) dateInput.add(new Option("All sample dates", "all"));
       for (const day of days) dateInput.add(new Option(day + " UTC", day));
-      $("archiveHint").textContent = days.length ? "Choose a UTC day to search server samples." : "No server samples yet.";
+      $("archiveHint").textContent = days.length
+        ? fmt(days.length) + " UTC days available"
+        : "No server samples yet.";
+      archiveActions();
     } catch {
-      $("archiveHint").textContent = "Sample days unavailable.";
+      if (!controller.signal.aborted) $("archiveHint").textContent = "Sample days unavailable.";
     }
   }
-  let request, cursors = [null];
+  // The shared upload quota can pause a long search. Resume the same day
+  // unless the user edits the query, changes source or closes the dialog.
+  function pauseSearch(signal, ms) {
+    return new Promise((resolve) => {
+      const timeout = setTimeout(finish, ms);
+      function finish() {
+        clearTimeout(timeout);
+        signal.removeEventListener("abort", finish);
+        resolve();
+      }
+      signal.addEventListener("abort", finish);
+    });
+  }
   function clearPage() {
     hits = [];
     found.innerHTML = "";
@@ -643,7 +673,7 @@ globalThis.ctIndex = certificateIndex();
   async function search(remotePage = null) {
     request?.abort();
     request = null;
-    if (remotePage === null) cursors = [null];
+    if (!remotePage) cursors = [{ index: 0, cursor: null, offset: 0 }];
     clearTimeout(timer);
     const id = ++generation;
     const mode = kind.value;
@@ -669,13 +699,15 @@ globalThis.ctIndex = certificateIndex();
     const byID = new Map(scoped.map((l) => [l.raw.log_id, l]));
     $("archiveHint").hidden = dated();
     $("startupNote").hidden = dated();
-    $("scanArchive").hidden = !dated();
-    $("scanArchive").disabled = !dated() || !query.length || mode === "logs";
+    archiveActions();
     if (dated()) {
       clearPage();
-      if (remotePage === null || $("scanArchive").disabled) {
+      const all = dateInput.value === "all";
+      const days = all ? sampleDays : [dateInput.value];
+      if (remotePage === null || archiveButton.disabled) {
         coverage.textContent = mode === "logs" ? "Choose an entry type for date search." :
-          query.length ? "Press Enter to search this UTC day on the server." : "Enter a keyword or filter to search this sample day.";
+          query.length ? "Press Enter to search " + (all ? "all sample dates" : "this UTC day") + " on the server." :
+          "Enter a keyword or filter to search server samples.";
         return;
       }
       const scope = {};
@@ -684,37 +716,74 @@ globalThis.ctIndex = certificateIndex();
         scope[l.raw.log_id] = query.reduce((mask,t,i) =>
           matchesLog(l,[t]) ? mask | (1 << i) : mask, 0);
       }
-      const day = dateInput.value;
-      coverage.textContent = "Searching " + day + " UTC…";
       request = new AbortController();
-      $("scanArchive").disabled = true;
+      const { signal } = request;
+      archiveButton.disabled = true;
+      let { index, cursor, offset } = cursors[remotePage];
+      let scanned = 0, missing = 0;
       try {
-        const response = await ctFetch("/ct-api/history", {
-          method: "POST", headers: {"Content-Type":"application/json"},
-          body: JSON.stringify({ day, terms: query, mode, scope, cursor:cursors[remotePage] }),
-          signal: request.signal,
-        });
-        if (!response.ok) throw Error(response.status === 429 ? "Too many searches. Try again in a minute." :
-          response.status === 400 ? "Check the date and use up to 12 search terms." : "Date search unavailable.");
-        const data = await response.json();
-        if (generation !== id) return;
-        terms = query;
-        page = remotePage;
-        hits = data.results.map(hit => ({l:byID.get(hit.id), r:hit.row, reasons:hit.reasons}));
-        coverage.textContent = day + " UTC · " + fmt(data.scanned) + " sampled entries" +
-          (data.missing ? " · Partial read" : "") + (state ? " · " + labels[state] + " only" : "");
-        found.innerHTML = hits.map(resultRow).join("") ||
-          (data.scanned ? "<p>No matches in this day’s samples.</p>" : "<p>No samples available for these logs on this day.</p>");
-        found.scrollTop = 0;
-        const offset = page * pageSize;
-        $("findPage").textContent = hits.length ? fmt(offset+1) + "–" + fmt(offset+hits.length) + " of " + fmt(data.total) : "0 results";
-        $("priorFind").disabled = !page;
-        $("nextFind").disabled = !hits.length || offset + hits.length >= data.total;
-        cursors[page+1] = data.results.at(-1)?.order;
+        while (index < days.length) {
+          const day = days[index];
+          const progress = all ? " · Day " + (index + 1) + " of " + days.length : "";
+          coverage.textContent = "Searching " + day + " UTC" + progress + "…";
+          const response = await ctFetch("/ct-api/history", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({ day, terms: query, mode, scope, cursor }),
+            signal,
+          });
+          if (generation !== id) return;
+          if (all && response.status === 429 && response.headers.get("Retry-After") === "60") {
+            coverage.textContent = "Search paused for one minute by the server" + progress;
+            await pauseSearch(signal, 60000);
+            if (generation !== id) return;
+            continue;
+          }
+          if (!response.ok) throw Error(response.status === 429 ? "Too many searches. Try again in a minute." :
+            response.status === 400 ? "Check the date and use up to 12 search terms." : "Date search unavailable.");
+          const data = await response.json();
+          if (generation !== id) return;
+          scanned += data.scanned;
+          missing += data.missing || 0;
+          if (!data.results.length && index + 1 < days.length) {
+            index++;
+            cursor = null;
+            offset = 0;
+            continue;
+          }
+          terms = query;
+          page = remotePage;
+          hits = data.results.map(hit => ({l:byID.get(hit.id), r:hit.row, reasons:hit.reasons}));
+          coverage.textContent = (hits.length || !all ? day + " UTC" + progress : "End of archive") +
+            " · " + fmt(scanned) + " sampled entries scanned" +
+            (missing ? " · Partial read" : "") + (state ? " · " + labels[state] + " only" : "");
+          found.innerHTML = hits.map(resultRow).join("") || (all
+            ? (page ? "<p>No further matches in older samples.</p>" : "<p>No matches across available sample dates.</p>")
+            : data.scanned ? "<p>No matches in this day’s samples.</p>" : "<p>No samples available for these logs on this day.</p>");
+          found.scrollTop = 0;
+          const end = offset + hits.length;
+          $("findPage").textContent = hits.length ? fmt(offset+1) + "–" + fmt(end) + " of " + fmt(data.total) +
+            (all ? " on this day" : "") : "0 results";
+          $("priorFind").disabled = !page;
+          const more = hits.length && end < data.total;
+          $("nextFind").disabled = !more && index + 1 >= days.length;
+          // Skip already checked empty days when navigating back.
+          cursors[page] = { index, cursor, offset };
+          cursors[page+1] = more
+            ? { index, cursor: data.results.at(-1).order, offset: end }
+            : { index: index + 1, cursor: null, offset: 0 };
+          break;
+        }
       } catch (error) {
-        if (generation === id) coverage.textContent = error.message;
+        if (generation === id) {
+          coverage.textContent = error.message;
+          page = remotePage;
+          $("priorFind").disabled = !page;
+        }
       } finally {
-        if (generation === id) $("scanArchive").disabled = false;
+        if (generation === id) {
+          request = null;
+          archiveActions();
+        }
       }
       return;
     }
@@ -884,7 +953,10 @@ globalThis.ctIndex = certificateIndex();
     search();
   };
   dateInput.onchange = () => search();
-  $("scanArchive").onclick = () => search(0);
+  archiveButton.onclick = () => {
+    if (!dated()) dateInput.value = "all";
+    return search(0);
+  };
 
   $("scanLogs").onchange = scanOptions;
   $("query").onclick = open;
@@ -920,6 +992,7 @@ globalThis.ctIndex = certificateIndex();
     generation++;
     clearTimeout(timer);
     scan?.abort();
+    catalogRequest?.abort();
     request?.abort();
     hits = [];
     found.innerHTML = "";
@@ -935,7 +1008,10 @@ globalThis.ctIndex = certificateIndex();
     $("findPage").textContent = "";
     $("priorFind").disabled = $("nextFind").disabled = true;
     if (dated()) search();
-    else timer = setTimeout(search, 120);
+    else {
+      archiveActions();
+      timer = setTimeout(search, 120);
+    }
   };
   input.onkeydown = async (event) => {
     if (event.isComposing) return;
@@ -972,7 +1048,7 @@ globalThis.ctIndex = certificateIndex();
     }
     if (event.key !== "Enter" && event.key !== "ArrowDown") return;
     event.preventDefault();
-    if (dated()) return search(0);
+    if (dated()) return event.key === "Enter" && !archiveButton.disabled && search(0);
     const pending = search();
     const token = generation;
     await pending;

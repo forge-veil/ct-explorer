@@ -124,7 +124,7 @@ The coordinator uses alarms, checkpoints its queue and stops when the queue empt
 - Inspect `ct-history/v1/progress.json` or Worker events `history.progress`, `history.retry` and `history.complete`. `done` includes failed windows. Compare `hours` with `12 × done` for represented log-hours. `bytes` counts compressed sample payloads. After three failed attempts a window gets a record under `ct-history/v1/failures/`.
 - The archive lives under `ct-history/v1/days/`, separate from the rolling seven-day catalog. There is no automatic archive expiry or ongoing extension of the frozen window. Configure R2 lifecycle rules separately if required.
 
-Hosted Search requests available UTC days with `GET /ct-api/index?days`. An explicit date search sends terms and log scope via same-origin `POST /ct-api/history`, sharing the upload rate limiter. Each page scans the selected day's R2 objects and returns up to 40 matching summaries. Queries stay out of URLs, custom events and stored snapshots. Monitor R2 reads and Worker CPU before increasing coverage.
+Hosted Search requests available UTC days with `GET /ct-api/index?days`. An explicit date search sends terms and log scope via same-origin `POST /ct-api/history`, sharing the upload rate limiter. All-dates searches request one day at a time, newest first, and pause on rate limits. Each page scans the selected day's R2 objects and returns up to 40 matching summaries. Queries stay out of URLs, custom events and stored snapshots. Monitor R2 reads and Worker CPU before increasing coverage.
 
 ## Cloudflare bot check
 
@@ -142,6 +142,7 @@ After deployment, open **Workers & Pages → ct-explorer → Observability → L
 
 | Investigate | Events and fields |
 | --- | --- |
+| Visitor activity | Filter `request.response` by `clientIp` and inspect `activity` in time order. Examples include `visit_home`, `browse_entries`, `check_website` and `search_history`. Background requests and pagination can generate several events per interaction. |
 | Edge decisions | `request.rejected`, `rate_limit.rejected`, `turnstile.failed`, `turnstile.passed`. Check `reason`, `bucket` and `durationMs`. |
 | Traffic and failures | `request.response` includes HTTP status and `headersMs`. Check `request.failed`, `container.rejected` or `container.response` for failures and total container time. |
 | Website | `website.completed` includes `cached` and `chainLength`. Check `website.blocked` and `website.failed` for policy, resolver and TLS errors. |
@@ -151,4 +152,4 @@ After deployment, open **Workers & Pages → ct-explorer → Observability → L
 
 In `wrangler.jsonc`, invocation logging is configured at 100% and distributed tracing at 10%. Monitor volume and costs after launch. Sampling, platform limits, client disconnects and blocked requests can leave gaps. Zone firewall challenges that stop before the Worker appear in **Security Events**.
 
-Custom events exclude raw URLs, submitted hostnames, client addresses, credentials, tokens and certificate contents. Browser-only searches stay local. [Cloudflare automatic invocation logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) can include IP addresses, request headers and query parameters. Restrict access accordingly. [Container logs](https://developers.cloudflare.com/containers/faq/) inherit Worker observability.
+The Worker records the full `CF-Connecting-IP` as `clientIp` on homepage and API responses and failed asset requests. Missing addresses appear as `unknown`. Multiple visitors may share an IP. Custom events exclude raw URLs, submitted hostnames, search terms, credentials, tokens and certificate contents. Browser-only searches stay local. [Cloudflare automatic invocation logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) can include IP addresses, request headers and query parameters. Restrict access accordingly. [Container logs](https://developers.cloudflare.com/containers/faq/) inherit Worker observability.

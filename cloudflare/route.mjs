@@ -17,27 +17,58 @@ function reject(status, message, headers = {}) {
 }
 
 const lookupID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const operations = new Set(["website", "website-config", "locate", "entry", "head", "index", "history", "decode", "evidence", "apple-list"]);
+// Only fixed labels reach logs. Paths and query values can contain user input.
+const activities = new Map([
+  ["head", "read_log_head"],
+  ["entry", "browse_entries"],
+  ["locate", "locate_certificate"],
+  ["website", "check_website"],
+  ["website-config", "load_website_settings"],
+  ["index", "load_index"],
+  ["history", "search_history"],
+  ["decode", "decode_import"],
+  ["evidence", "verify_evidence"],
+  ["list", "load_directory"],
+  ["apple-list", "load_apple_directory"],
+  ["browser-check", "browser_check"],
+]);
+
+function activity(url, operation) {
+  if (operation === "index") {
+    if (url.searchParams.has("days")) return "list_sample_dates";
+    if (url.searchParams.has("snapshot")) return "load_snapshot";
+  }
+  if (operation === "page") return "visit_home";
+  return activities.get(operation) || operation;
+}
 
 export async function route(request, env) {
   const start = Date.now();
-  const path = new URL(request.url).pathname;
+  const url = new URL(request.url);
+  const path = url.pathname;
   const api = path.startsWith("/ct-api/");
-  const operation = api ? path.split("/")[2] : "asset";
+  const name = api && path.split("/")[2];
+  const operation = api ? (activities.has(name) ? name : "other")
+    : path === "/" ? "page" : "asset";
   const requestId = crypto.randomUUID();
   // A lookup can span several requests. The browser ID is only a grouping
   // hint, never a credential or rate-limit key. Always mint the request ID here.
   const candidate = request.headers.get("X-CT-Lookup-ID");
   const lookupId = lookupID.test(candidate) ? candidate : requestId;
-  const fields = { requestId, lookupId, operation: operations.has(operation) ? operation : api ? "other" : "asset" };
+  const fields = { requestId, lookupId, operation };
   const report = (event, extra = {}) => console.log({ event, ...fields, ...extra });
   const upstream = new Request(request);
   upstream.headers.set("X-CT-Request-ID", requestId);
   upstream.headers.set("X-CT-Lookup-ID", lookupId);
   const response = await handle(upstream, env, report);
   // Preserve streaming. This measures time to response headers, not proof completion.
-  if (api || !response.ok) {
-    report("request.response", { status: response.status, headersMs: Date.now() - start });
+  if (api || operation === "page" || !response.ok) {
+    report("request.response", {
+      clientIp: request.headers.get("CF-Connecting-IP") || "unknown",
+      activity: activity(url, operation),
+      status: response.status,
+      headersMs: Date.now() - start,
+    });
   }
   if (!api) return response;
   const result = new Response(response.body, response);

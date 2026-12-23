@@ -1,5 +1,9 @@
 # CT Explorer guide
 
+## Hosted activity logs
+
+On ct-explorer.app, the service logs your IP address, request time, activity type and response status for homepage visits, API calls and failed asset requests. This includes background refreshes and server searches. These activity events omit search text, submitted hostnames and file contents. Local searches stay in your browser.
+
 ## Navigation
 
 Choose **CT Logs**, **Issuers**, **Activity** or **Analytics** in the sidebar. When the sidebar is collapsed or the window is narrow, use the section menu in the title bar. Operator, state and API filters stay in effect across sections. Locate and Search are always available in the title bar.
@@ -95,9 +99,11 @@ Alternatively, **Locate → Certificate → Verify saved evidence** sends a publ
 
 ## Automatic indexing
 
-On ct-explorer.app, the server samples up to 32 recent entries from each usable log every hour. The app loads the newest snapshot on startup. Opening Search fetches a list of available sample dates. **Local index** searches the records already on this device. Select a UTC day, enter a keyword or filters, and press **Search on server** or Enter. Only this explicit action sends the query and log filters to ct-explorer.app. Results arrive in pages of up to 40 matches. Selecting one opens the log at that index.
+On ct-explorer.app, the server samples up to 32 recent entries from each usable log every hour. The app loads the newest snapshot on startup. Opening Search fetches a list of available sample dates. **Local index** searches the records already on this device. Enter a keyword or filters and select **Search all dates on server** to check available days from newest to oldest. Search skips empty days and stops at the first page of matches. Use **Next** to continue through that day and older dates. Long searches may pause for a minute at the request limit. Editing the query or closing Search stops the scan.
 
-Recent days refer to the time of the hourly collection. Reconstructed days use timestamps from the entries themselves. The same log position appears once per search. Both sources have partial coverage. A missing result does not rule out issuance. Date searches do not add records to the browser index used by Issuers and Analytics.
+To narrow the search, select a UTC day and press **Search on server** or Enter. Only an explicit server search sends your query and log filters to ct-explorer.app. Results arrive in pages of up to 40 matches. Selecting one opens the log at that index.
+
+Recent days refer to the time of the hourly collection. Reconstructed days use timestamps from the entries themselves. A log position appears once per day and may repeat across days. Both sources have partial coverage. A missing result does not rule out issuance. Date searches do not add records to the browser index used by Issuers and Analytics.
 
 The startup timestamp shows the latest scheduled sample. Overlapping log entries count once. On sync, the browser removes automatically imported entries older than the oldest retained snapshot. Native startup samples expire on sync after seven days. Manual scans, browsed entries and older records without source information stay until cleared. Clear the local index to discard it and pause synchronization until reload.
 

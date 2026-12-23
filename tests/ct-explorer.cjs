@@ -1707,16 +1707,19 @@ async function run() {
 }
 
 async function hostedDateSearch() {
-  const calls = [];
+  const calls = [], queries = [];
   ctx.fetch = async (url,options) => {
     calls.push(url);
     if (url === "/ct-api/index?after=0") return Response.json({snapshots:[]});
-    if (url === "/ct-api/index?days") return Response.json(["2026-11-30"]);
+    if (url === "/ct-api/index?days") return Response.json(["2026-12-01","2026-11-30","2026-11-29"]);
     assert.equal(url,"/ct-api/history");
     const query = JSON.parse(options.body);
     assert.deepEqual(query.terms,["dns:example.test"]);
+    queries.push([query.day, query.cursor]);
+    if (query.day === "2026-12-01")
+      return Response.json({total:0,scanned:50,results:[]});
     const id = Object.keys(query.scope)[0];
-    return Response.json({total:1,scanned:100,results:[{id,order:"x",row:{
+    return Response.json({total:query.day === "2026-11-30" ? 2 : 1,scanned:100,results:[{id,order:"x",row:{
       Index:10,Kind:"Certificate",Names:["example.test"]
     },reasons:[["dns","example.test","example.test"]]}]});
   };
@@ -1733,6 +1736,36 @@ async function hostedDateSearch() {
   assert.match(elements.found.innerHTML,/<mark>example.test<\/mark>/);
   assert.match(elements.coverage.textContent,/100 sampled entries/);
   assert.equal(calls.at(-1),"/ct-api/history");
+  elements.archiveDate.value = "";
+  await elements.archiveDate.onchange();
+  assert.equal(elements.scanArchive.hidden, false);
+  assert.equal(elements.scanArchive.disabled, false);
+  assert.equal(queries.length, 1);
+  await elements.scanArchive.click();
+  assert.equal(elements.archiveDate.value, "all");
+  assert.deepEqual(queries.slice(1), [["2026-12-01", null], ["2026-11-30", null]]);
+  assert.match(elements.coverage.textContent, /150 sampled entries/);
+  assert.match(elements.found.innerHTML, /example.test/);
+  await elements.nextFind.click();
+  assert.deepEqual(queries.at(-1), ["2026-11-30", "x"]);
+  await elements.nextFind.click();
+  assert.deepEqual(queries.at(-1), ["2026-11-29", null]);
+  assert.equal(elements.nextFind.disabled, true);
+  await elements.priorFind.click();
+  assert.deepEqual(queries.at(-1), ["2026-11-30", "x"]);
+  let pendingSignal;
+  ctx.fetch = async (url, options) => {
+    pendingSignal = options.signal;
+    return new Response("", {status:429, headers:{"Retry-After":"60"}});
+  };
+  const paused = elements.scanArchive.click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.match(elements.coverage.textContent, /paused/);
+  elements.findText.value = "updated";
+  elements.findText.oninput();
+  await paused;
+  assert.ok(pendingSignal.aborted);
+  assert.equal(elements.found.innerHTML, "");
   for await (const rows of ctx.ctIndex.batches()) assert.equal(rows.length,0);
   console.log("CT interface logic and hosted date search passed");
 }

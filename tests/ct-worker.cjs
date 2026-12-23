@@ -175,6 +175,22 @@ async function test() {
     assert.equal(seen.at(-1), "UPLOADS");
     assert.equal((await send("/ct-api/evidence", {...post,Origin:"https://other.test"}, "POST")).status, 403);
     assert.equal((await send("/ct-api/evidence", {...post,"Content-Length":String((8<<20)+1)}, "POST")).status, 413);
+    const before = events.length;
+    await send("/?source=private-value", { "X-Forwarded-For": "203.0.113.2" });
+    await send("/ct.js");
+    await send("/ct-api/index?days");
+    await send("/ct-api/index?snapshot=private-value");
+    await send("/ct-api/history", post, "POST");
+    await send("/ct-api/entry/private-value");
+    await send("/ct-api/private-value");
+    const responses = events.slice(before).filter(e => e.event === "request.response");
+    assert.deepEqual(responses.map(e => e.activity), [
+      "visit_home", "list_sample_dates", "load_snapshot", "search_history", "browse_entries", "other",
+    ]);
+    assert.ok(responses.every(e => e.clientIp === "192.0.2.1"));
+    // This fixture has no R2 archive. Failed searches still record the activity.
+    assert.deepEqual(responses.map(e => e.status), [200, 200, 200, 503, 200, 200]);
+    assert.ok(events.some(e => e.activity === "check_website" && e.status === 429 && e.clientIp === "192.0.2.1"));
   } finally {
     globalThis.fetch = originalFetch;
     console.log = originalLog;
@@ -182,7 +198,8 @@ async function test() {
   for (const name of ["turnstile.passed", "turnstile.failed", "request.rejected", "rate_limit.rejected", "request.response"])
     assert.ok(events.some(item => item.event === name && item.lookupId === lookupId), name);
   assert.ok(events.some(item => item.event === "turnstile.failed" && item.reason === "hostname"));
-  assert.doesNotMatch(JSON.stringify(events), /192\.0\.2|spoofed|secret|test-token|wrong\.test/);
+  assert.doesNotMatch(JSON.stringify(events.filter(e => e.event !== "request.response")), /192\.0\.2/);
+  assert.doesNotMatch(JSON.stringify(events), /203\.0\.113|private-value|spoofed|secret|test-token|wrong\.test/);
   console.log("CT public routing, website verification and rate limits passed");
 }
 test();
