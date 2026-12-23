@@ -5514,7 +5514,7 @@ html:has(#ctTour[open]) {
 }
 #issuerExpansion button:disabled { color: var(--sub); opacity: .65; }
 #issuerExpansion button:enabled:hover { background: var(--segment); }
-.issuerTime, .issuerDates, #issuerThroughLabel:not([hidden]) {
+.issuerTime, .issuerDates {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -5527,8 +5527,26 @@ html:has(#ctTour[open]) {
   font-size: var(--secondary);
 }
 #issuerDateLabel { font-weight: 600; margin-right: 4px; }
-.issuerDates button { background: transparent; color: var(--blue); padding: 5px; }
-.issuerDates select { padding: 5px 8px; }
+.issuerDates { line-height: 1.25; }
+.issuerDates button, .issuerDates label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+}
+.issuerDates label[hidden] { display: none; }
+#issuerThroughLabel { gap: 8px; }
+.issuerDates button {
+  gap: 2px;
+  padding: 0 4px;
+  color: var(--blue);
+  background: transparent;
+}
+.issuerDates .findSelect { width: 12.5em; }
+.issuerDates .findSelect svg { transform: rotate(90deg); }
+.issuerDates select:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
 .issuerSummary { display: grid; gap: 2px; line-height: 1.4; }
 .issuerSummary strong { font-weight: 600; }
 #issuerFilter {

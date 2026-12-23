@@ -570,15 +570,25 @@
           <div class="issuerTime" role="group" aria-label="Indexed entry timeframe">
             <div class="issuerDates">
               <label for="issuerSource" id="issuerDateLabel">Timeframe · UTC</label>
-              <button id="issuerOlder" disabled aria-label="Previous available day">‹ Older</button>
-              <select id="issuerSource">
-                <option value="recent">Local + latest day</option>
-                <option value="local">Local index only</option>
-              </select>
+              <button id="issuerOlder" disabled aria-label="Previous available day">
+                <svg class="glyph" aria-hidden="true" width="14" height="14"><use href="#glyph-prev"/></svg>Older
+              </button>
+              <span class="findSelect">
+                <select id="issuerSource">
+                  <option value="recent">Local + latest day</option>
+                  <option value="local">Local index only</option>
+                </select>
+                <svg class="glyph" aria-hidden="true" width="14" height="14"><use href="#glyph-next"/></svg>
+              </span>
               <label id="issuerThroughLabel" hidden>Through
-                <select id="issuerThrough" aria-label="Last day in UTC, inclusive"></select>
+                <span class="findSelect">
+                  <select id="issuerThrough" aria-label="Last day in UTC, inclusive"></select>
+                  <svg class="glyph" aria-hidden="true" width="14" height="14"><use href="#glyph-next"/></svg>
+                </span>
               </label>
-              <button id="issuerNewer" disabled aria-label="Next available day">Newer ›</button>
+              <button id="issuerNewer" disabled aria-label="Next available day">
+                Newer<svg class="glyph" aria-hidden="true" width="14" height="14"><use href="#glyph-next"/></svg>
+              </button>
             </div>
             <div class="issuerSummary" aria-live="polite">
               <strong id="issuerPeriod"></strong>
